@@ -67,7 +67,7 @@ _LATEST = {"schema_version": str(LATEST_VERSION)}
     ],
 )
 def test_update_ewoks_graph_attrs(
-    ewoksorange_qtapp,
+    qtbot,
     loaded: Optional[dict],
     requirements: Optional[dict],
     expected: Optional[dict],
