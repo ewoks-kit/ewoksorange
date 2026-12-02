@@ -1,9 +1,13 @@
+import warnings
+
 import pytest
 from AnyQt import QtCore
+from orangewidget.settings import Setting
 from orangewidget.widget import Input
 from orangewidget.widget import Output
 
 from ...gui.owwidgets.base import OWWidget
+from ...gui.workflows.task_wrappers import owwidget_task_wrapper
 from ...orange_version import ORANGE_VERSION
 from ..utils import execute_task
 
@@ -116,3 +120,26 @@ def test_execute_delayed_native_widget_twice(ewoksorange_qtapp):
         result = execute_task(NativeDelayedWidget, inputs={"a": value})
         assert result == {"result": value}
 
+
+class NativeWidgetWithSetting(OWWidget):
+    name = "native with setting"
+    factor = Setting(1)
+
+    class Inputs:
+        a = Input("A", object)
+
+    class Outputs:
+        result = Output("A * factor", object)
+
+    @Inputs.a
+    def set_a(self, value):
+        self.Outputs.result.send(value * self.factor)
+
+
+def test_native_widget_setting_as_task_input(ewoksorange_qtapp):
+    task_cls = owwidget_task_wrapper(f"{__name__}.NativeWidgetWithSetting")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        task = task_cls(inputs={"a": 2, "factor": 3})
+    task.execute()
+    assert task.get_output_values() == {"result": 6}

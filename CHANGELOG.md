@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Orange signal type of a generic task input/output (`Set[...]`, `Mapping[...]`, ...) is the same with or without `Optional`.
 - Fix missing outputs of native Orange widgets executed as Ewoks tasks: only the first executed widget waited for its outputs.
 - Fix the crash when an Ewoks workflow with native Orange widgets is converted to OWS format without a Qt application.
+- Fix the "Unexpected inputs" warning when settings of native Orange widgets are given as Ewoks task inputs.
 
 ## [6.0.0rc8] - 2026-11-04
 
