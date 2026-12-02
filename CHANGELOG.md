@@ -7,24 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- Saving a workflow in the canvas now stores requirements.
-
-### Changed
-
-- Rename `add_ewoks_import_export_actions` to `patch_canvas_main_window`.
-
-### Fixed
-
-- Orange signal type of a `Dict[...]` task input/output is `dict`, with or without `Optional`.
-- Orange signal type of an `Optional[Literal[...]]` or `Optional[Any]` task input/output is `object`.
-- Orange signal type of a generic task input/output (`Set[...]`, `Mapping[...]`, ...) is the same with or without `Optional`.
-- Fix missing outputs of native Orange widgets executed as Ewoks tasks: only the first executed widget waited for its outputs.
-- Fix the crash when an Ewoks workflow with native Orange widgets is converted to OWS format without a Qt application.
-- Fix the "Unexpected inputs" warning when settings of native Orange widgets are given as Ewoks task inputs.
-
-## [6.0.0rc8] - 2026-11-04
+## [6.0.0rc9] - 2026-12-02
 
 ### Added
 
@@ -45,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `execute_graph(..., no_gui=True)`: execute with the Orange workflow engine but without a GUI.
 - OASYS2 support (`pip install ewoksorange[oasys2]`), next to the standard Orange packages.
 - `ewoksorange_pytest_plugin`: Qt/Orange related fixtures.
+- Saving a workflow in the canvas now stores requirements.
 
 ### Changed
 
@@ -54,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ewoksorange.orange_version.ORANGE_VERSION` enum member `oasys_fork` is renamed to `latest_oasys`.
 - Requires `ewokscore>=5.1.0rc5`, `pebble>=5.1`, `orange-canvas-core>=0.1.35` and `orange-widget-base>=4.22.0`.
 - The `orange` extra requires `Orange3>=3.36.0`.
+- Rename `add_ewoks_import_export_actions` to `patch_canvas_main_window`.
 
 ### Deprecated
 
@@ -82,6 +67,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `OrangeCanvasHandler` can be created/destroyed repeatedly in the same process.
 - `OrangeCanvasHandler.wait_widgets` checks the running state instead of `widget_is_executed`.
 - Random crash on Windows at the end of a test session that uses the `ewoksorange_qtapp` fixture.
+- Orange signal type of a `Dict[...]` task input/output is `dict`, with or without `Optional`.
+- Orange signal type of an `Optional[Literal[...]]` or `Optional[Any]` task input/output is `object`.
+- Orange signal type of a generic task input/output (`Set[...]`, `Mapping[...]`, ...) is the same with or without `Optional`.
+- Fix missing outputs of native Orange widgets executed as Ewoks tasks: only the first executed widget waited for its outputs.
+- Fix the crash when an Ewoks workflow with native Orange widgets is converted to OWS format without a Qt application.
+- Fix the "Unexpected inputs" warning when settings of native Orange widgets are given as Ewoks task inputs.
 
 ## [5.0.1] - 2026-04-17
 
@@ -420,8 +411,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On-the-fly Orange add-on registration.
 - Add-on setup tools.
 
-[unreleased]: https://github.com/ewoks-kit/ewoksorange/compare/v6.0.0rc8...HEAD
-[6.0.0rc8]: https://github.com/ewoks-kit/ewoksorange/compare/v5.0.1...v6.0.0rc8
+[unreleased]: https://github.com/ewoks-kit/ewoksorange/compare/v6.0.0rc9...HEAD
+[6.0.0rc9]: https://github.com/ewoks-kit/ewoksorange/compare/v5.0.1...v6.0.0rc9
 [5.0.1]: https://github.com/ewoks-kit/ewoksorange/compare/v5.0.0...v5.0.1
 [5.0.0]: https://github.com/ewoks-kit/ewoksorange/compare/v4.1.0...v5.0.0
 [4.1.0]: https://github.com/ewoks-kit/ewoksorange/compare/v4.0.0...v4.1.0
