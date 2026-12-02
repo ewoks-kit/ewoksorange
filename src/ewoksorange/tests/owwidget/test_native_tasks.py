@@ -1,4 +1,5 @@
 import pytest
+from AnyQt import QtCore
 from orangewidget.widget import Input
 from orangewidget.widget import Output
 
@@ -52,6 +53,20 @@ class NativeOldStyleWidget(OWWidget):
         self.send("A + B", self._a + self._b)
 
 
+class NativeDelayedWidget(OWWidget):
+    name = "native delayed"
+
+    class Inputs:
+        a = Input("A", object)
+
+    class Outputs:
+        result = Output("A", object)
+
+    @Inputs.a
+    def set_a(self, value):
+        QtCore.QTimer.singleShot(100, lambda: self.Outputs.result.send(value))
+
+
 @pytest.mark.parametrize("widget_class", [NativeOldStyleWidget, NativeNewStyleWidget])
 def test_execute_native_widget(ewoksorange_qtapp, widget_class):
     if widget_class is NativeOldStyleWidget:
@@ -94,3 +109,10 @@ def test_execute_python_script(ewoksorange_qtapp):
 
     result = execute_task(OWPythonScript, settings=settings)
     assert result == expected, result
+
+
+def test_execute_delayed_native_widget_twice(ewoksorange_qtapp):
+    for value in (1, 2):
+        result = execute_task(NativeDelayedWidget, inputs={"a": value})
+        assert result == {"result": value}
+
