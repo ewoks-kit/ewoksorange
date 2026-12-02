@@ -13,6 +13,7 @@ from ewokscore.tests.examples.graphs import graph_names
 from orangecanvas.scheme import Scheme
 
 from ..gui.canvas import menu
+from ..gui.owwidgets.base import OWWidget
 from ..gui.workflows import owscheme
 from ..gui.workflows.owscheme import _native_widget_project_name
 from ..gui.workflows.owscheme import _read_ewoks_graph_attrs
@@ -20,6 +21,7 @@ from ..gui.workflows.owscheme import ewoks_to_ows
 from ..gui.workflows.owscheme import graph_is_supported
 from ..gui.workflows.owscheme import ows_to_ewoks
 from ..gui.workflows.owscheme import read_ows
+from ..gui.workflows.task_wrappers import OWWIDGET_TASKS_GENERATOR
 
 _FakeEntryPoint = namedtuple("_FakeEntryPoint", ["target", "dist"])
 
@@ -135,6 +137,28 @@ def test_ewoks_to_ows(graph_name, tmp_path):
         destination, title_as_node_id=True, preserve_ows_info=False
     )
     assert ewoksgraph == ewoksgraph2
+
+
+class _NativeWidgetWithoutInstances(OWWidget):
+    name = "no instances"
+
+    def __init__(self, *args, **kwargs):
+        raise RuntimeError("conversion must not instantiate the widget")
+
+
+def test_ewoks_to_ows_native_widget(tmp_path):
+    graph = {
+        "graph": {"id": "native"},
+        "nodes": [
+            {
+                "id": "native",
+                "task_type": "generated",
+                "task_identifier": f"{__name__}._NativeWidgetWithoutInstances",
+                "task_generator": OWWIDGET_TASKS_GENERATOR,
+            }
+        ],
+    }
+    ewoks_to_ows(graph, str(tmp_path / "native.ows"))
 
 
 def test_read_ewoks_graph_attrs_from_path_and_stream(tmp_path):
