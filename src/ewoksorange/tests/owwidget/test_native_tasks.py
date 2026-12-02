@@ -1,8 +1,13 @@
+import warnings
+
 import pytest
+from AnyQt import QtCore
+from orangewidget.settings import Setting
 from orangewidget.widget import Input
 from orangewidget.widget import Output
 
 from ...gui.owwidgets.base import OWWidget
+from ...gui.workflows.task_wrappers import owwidget_task_wrapper
 from ...orange_version import ORANGE_VERSION
 from ..utils import execute_task
 
@@ -52,6 +57,20 @@ class NativeOldStyleWidget(OWWidget):
         self.send("A + B", self._a + self._b)
 
 
+class NativeDelayedWidget(OWWidget):
+    name = "native delayed"
+
+    class Inputs:
+        a = Input("A", object)
+
+    class Outputs:
+        result = Output("A", object)
+
+    @Inputs.a
+    def set_a(self, value):
+        QtCore.QTimer.singleShot(100, lambda: self.Outputs.result.send(value))
+
+
 @pytest.mark.parametrize("widget_class", [NativeOldStyleWidget, NativeNewStyleWidget])
 def test_execute_native_widget(ewoksorange_qtapp, widget_class):
     if widget_class is NativeOldStyleWidget:
@@ -94,3 +113,33 @@ def test_execute_python_script(ewoksorange_qtapp):
 
     result = execute_task(OWPythonScript, settings=settings)
     assert result == expected, result
+
+
+def test_execute_delayed_native_widget_twice(ewoksorange_qtapp):
+    for value in (1, 2):
+        result = execute_task(NativeDelayedWidget, inputs={"a": value})
+        assert result == {"result": value}
+
+
+class NativeWidgetWithSetting(OWWidget):
+    name = "native with setting"
+    factor = Setting(1)
+
+    class Inputs:
+        a = Input("A", object)
+
+    class Outputs:
+        result = Output("A * factor", object)
+
+    @Inputs.a
+    def set_a(self, value):
+        self.Outputs.result.send(value * self.factor)
+
+
+def test_native_widget_setting_as_task_input(ewoksorange_qtapp):
+    task_cls = owwidget_task_wrapper(f"{__name__}.NativeWidgetWithSetting")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        task = task_cls(inputs={"a": 2, "factor": 3})
+    task.execute()
+    assert task.get_output_values() == {"result": 6}

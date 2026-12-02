@@ -46,7 +46,8 @@ signalmanager.can_enable_dynamic = can_enable_dynamic_patch
 class _MissingSignalValue:
     """Indicates a missing signal value and supports waiting for the real signal value"""
 
-    completed = QtEvent()
+    def __init__(self) -> None:
+        self.completed = QtEvent()
 
 
 class _OwWidgetSignalValues:

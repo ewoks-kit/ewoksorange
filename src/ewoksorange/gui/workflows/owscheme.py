@@ -483,10 +483,8 @@ class OwsSchemeWrapper:
                 self._widget_classes[node_attrs["id"]] = widget_class
             elif task_type == "generated":
                 # native widgets use-case
-                widget_metaclass = import_qualname(node_attrs["task_identifier"])
-                if issubclass(widget_metaclass, OWBaseWidget):
-                    instance = widget_metaclass()
-                    widget_class = instance.__class__
+                widget_class = import_qualname(node_attrs["task_identifier"])
+                if issubclass(widget_class, OWBaseWidget):
                     node_attrs["qualified_name"] = qualname(widget_class)
                     node_attrs["project_name"] = _native_widget_project_name(
                         widget_class
