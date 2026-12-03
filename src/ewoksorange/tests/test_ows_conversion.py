@@ -1,3 +1,4 @@
+import json
 from collections import namedtuple
 from typing import Optional
 
@@ -7,7 +8,9 @@ except ImportError:
     from importlib_resources import files as resource_files
 
 import pytest
+from defusedxml.ElementTree import parse as xml_parse
 from ewokscore import load_graph
+from ewokscore.graph.schema import LATEST_VERSION
 from ewokscore.tests.examples.graphs import get_graph
 from ewokscore.tests.examples.graphs import graph_names
 from orangecanvas.scheme import Scheme
@@ -288,6 +291,43 @@ def test_canvas_save_generates_requirements(orange_canvas_handler, tmp_path) -> 
     )
 
 
+def _ows_with_schema_version(filename: str, schema_version: str) -> str:
+    """An `.ows` file whose ewoks graph attributes have this `schema_version`."""
+    ewoks_to_ows(_GRAPH_WITH_ATTRS, filename)
+    tree = xml_parse(filename)
+    elem = tree.getroot().find(owscheme._EWOKS_GRAPH_ATTRS_TAG)
+    elem.text = json.dumps({**json.loads(elem.text), "schema_version": schema_version})
+    tree.write(filename, encoding="utf-8", xml_declaration=True)
+    return filename
+
+
+@pytest.mark.parametrize("loaded_schema_version", [None, "1.3"])
+def test_canvas_save_writes_latest_schema_version(
+    orange_canvas_handler, tmp_path, loaded_schema_version: Optional[str]
+) -> None:
+    """The generated requirements follow the latest schema, for a new workflow
+    and for a workflow loaded with an older schema version."""
+    if loaded_schema_version:
+        orange_canvas_handler.load_ows(
+            _ows_with_schema_version(
+                str(tmp_path / "loaded.ows"), loaded_schema_version
+            )
+        )
+        loaded_attrs = orange_canvas_handler.scheme.get_runtime_env(
+            owscheme._EWOKS_GRAPH_ATTRS_TAG
+        )
+        assert loaded_attrs["schema_version"] == loaded_schema_version
+
+    filename = str(tmp_path / "saved.ows")
+    assert orange_canvas_handler.canvas.save_scheme_to(
+        orange_canvas_handler.scheme, filename
+    )
+
+    graph_attrs = _read_ewoks_graph_attrs(filename)
+    _assert_generated_requirements(graph_attrs)
+    assert graph_attrs["schema_version"] == str(LATEST_VERSION)
+
+
 def test_canvas_export_generates_requirements(orange_canvas_handler, tmp_path) -> None:
     filename = str(tmp_path / "exported.json")
     orange_canvas_handler.load_graph(_GRAPH_WITH_ATTRS)
@@ -302,13 +342,14 @@ def test_canvas_export_generates_requirements(orange_canvas_handler, tmp_path) -
 
 
 _REQUIREMENTS = {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
+_LATEST = {"schema_version": str(LATEST_VERSION)}
 
 
 @pytest.mark.parametrize(
     "loaded, requirements, expected",
     [
         (None, None, None),
-        (None, _REQUIREMENTS, {"requirements": _REQUIREMENTS}),
+        (None, _REQUIREMENTS, {"requirements": _REQUIREMENTS, **_LATEST}),
         (
             _EXTRA_GRAPH_ATTRS,
             None,
@@ -317,7 +358,20 @@ _REQUIREMENTS = {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
         (
             _EXTRA_GRAPH_ATTRS,
             _REQUIREMENTS,
-            {**_EXTRA_GRAPH_ATTRS, "requirements": _REQUIREMENTS},
+            {**_EXTRA_GRAPH_ATTRS, "requirements": _REQUIREMENTS, **_LATEST},
+        ),
+        (
+            {**_EXTRA_GRAPH_ATTRS, "schema_version": "1.3"},
+            None,
+            {
+                "input_schema": _EXTRA_GRAPH_ATTRS["input_schema"],
+                "schema_version": "1.3",
+            },
+        ),
+        (
+            {**_EXTRA_GRAPH_ATTRS, "schema_version": "1.3"},
+            _REQUIREMENTS,
+            {**_EXTRA_GRAPH_ATTRS, "requirements": _REQUIREMENTS, **_LATEST},
         ),
     ],
 )
@@ -327,7 +381,8 @@ def test_update_ewoks_graph_attrs(
     requirements: Optional[dict],
     expected: Optional[dict],
 ) -> None:
-    """New requirements replace the loaded ones. `None` removes them."""
+    """New requirements replace the loaded ones, with the latest schema version.
+    `None` removes them and keeps the loaded schema version."""
     scheme = Scheme()
     scheme.set_runtime_env(owscheme._EWOKS_GRAPH_ATTRS_TAG, loaded)
     owscheme._update_ewoks_graph_attrs(scheme, requirements)
