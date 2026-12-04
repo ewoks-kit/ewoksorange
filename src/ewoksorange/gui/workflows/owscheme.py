@@ -20,6 +20,7 @@ from xml.etree import ElementTree
 from defusedxml.ElementTree import parse as xml_parse
 from ewokscore import load_graph
 from ewokscore.graph import TaskGraph
+from ewokscore.graph.schema import LATEST_VERSION
 from ewokscore.graph.serialize import GraphRepresentation
 from ewokscore.inittask import task_executable_info
 from ewokscore.node import get_node_label
@@ -610,11 +611,13 @@ def _read_ewoks_graph_attrs(source: Union[str, IO]) -> Optional[dict]:
 
 def _update_ewoks_graph_attrs(scheme: Scheme, requirements: Optional[dict]) -> None:
     """Replace the requirements of the workflow. Remove them when `requirements`
-    is `None`."""
+    is `None`. The requirements follow the latest graph schema: `schema_version`
+    is set to it."""
     ewoks_attrs = dict(scheme.get_runtime_env(_EWOKS_GRAPH_ATTRS_TAG) or {})
     ewoks_attrs.pop("requirements", None)
     if requirements is not None:
         ewoks_attrs["requirements"] = requirements
+        ewoks_attrs["schema_version"] = str(LATEST_VERSION)
     scheme.set_runtime_env(_EWOKS_GRAPH_ATTRS_TAG, ewoks_attrs or None)
 
 
