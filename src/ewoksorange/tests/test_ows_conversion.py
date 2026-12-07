@@ -18,8 +18,7 @@ from orangecanvas.scheme import Scheme
 from ..gui.canvas import menu
 from ..gui.owwidgets.base import OWWidget
 from ..gui.workflows import owscheme
-from ..gui.workflows._requirements import _qt_binding_distribution
-from ..gui.workflows._requirements import add_qt_binding_to_bootstrap
+from ..gui.workflows._requirements import _bootstrap
 from ..gui.workflows.owscheme import _native_widget_project_name
 from ..gui.workflows.owscheme import _read_ewoks_graph_attrs
 from ..gui.workflows.owscheme import ewoks_to_ows
@@ -338,8 +337,7 @@ def test_canvas_export_generates_requirements(orange_canvas_handler, tmp_path) -
 
     graph_attrs = load_graph(filename).graph.graph
     _assert_generated_requirements(graph_attrs)
-    # Loading a JSON workflow does not need Qt
-    assert _QT_NAME not in graph_attrs["requirements"]["bootstrap"]["distributions"]
+    _assert_qt_binding_in_bootstrap(graph_attrs)
     _assert_input_schema(graph_attrs)
     # The open document keeps the requirements it was loaded with
     scheme = orange_canvas_handler.scheme
@@ -347,10 +345,7 @@ def test_canvas_export_generates_requirements(orange_canvas_handler, tmp_path) -
 
 
 _REQUIREMENTS = {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
-_QT_NAME, _QT_VERSION = _qt_binding_distribution()
-_SAVED_REQUIREMENTS = {
-    "bootstrap": {"distributions": {"ewoksorange": "1.0", _QT_NAME: _QT_VERSION}}
-}
+_QT_NAME, _QT_VERSION = list(_bootstrap().items())[-1]
 _LATEST = {"schema_version": str(LATEST_VERSION)}
 
 
@@ -363,7 +358,7 @@ def _assert_qt_binding_in_bootstrap(graph_attrs: dict) -> None:
     "loaded, requirements, expected",
     [
         (None, None, None),
-        (None, _REQUIREMENTS, {"requirements": _SAVED_REQUIREMENTS, **_LATEST}),
+        (None, _REQUIREMENTS, {"requirements": _REQUIREMENTS, **_LATEST}),
         (
             _EXTRA_GRAPH_ATTRS,
             None,
@@ -372,7 +367,7 @@ def _assert_qt_binding_in_bootstrap(graph_attrs: dict) -> None:
         (
             _EXTRA_GRAPH_ATTRS,
             _REQUIREMENTS,
-            {**_EXTRA_GRAPH_ATTRS, "requirements": _SAVED_REQUIREMENTS, **_LATEST},
+            {**_EXTRA_GRAPH_ATTRS, "requirements": _REQUIREMENTS, **_LATEST},
         ),
         (
             {**_EXTRA_GRAPH_ATTRS, "schema_version": "1.3"},
@@ -385,7 +380,7 @@ def _assert_qt_binding_in_bootstrap(graph_attrs: dict) -> None:
         (
             {**_EXTRA_GRAPH_ATTRS, "schema_version": "1.3"},
             _REQUIREMENTS,
-            {**_EXTRA_GRAPH_ATTRS, "requirements": _SAVED_REQUIREMENTS, **_LATEST},
+            {**_EXTRA_GRAPH_ATTRS, "requirements": _REQUIREMENTS, **_LATEST},
         ),
     ],
 )
@@ -395,37 +390,17 @@ def test_update_ewoks_graph_attrs(
     requirements: Optional[dict],
     expected: Optional[dict],
 ) -> None:
-    """New requirements replace the loaded ones, with the latest schema version
-    and the Qt binding in their bootstrap distributions. `None` removes them and
-    keeps the loaded schema version."""
+    """New requirements replace the loaded ones, with the latest schema version.
+    `None` removes them and keeps the loaded schema version."""
     scheme = Scheme()
     scheme.set_runtime_env(owscheme._EWOKS_GRAPH_ATTRS_TAG, loaded)
     owscheme._update_ewoks_graph_attrs(scheme, requirements)
     assert scheme.get_runtime_env(owscheme._EWOKS_GRAPH_ATTRS_TAG) == expected
 
 
-@pytest.mark.parametrize(
-    "requirements",
-    [
-        ["numpy"],
-        {"manager": {"name": "pip-venv"}},
-        {"bootstrap": None},
-        {"bootstrap": {"distributions": {}}},
-    ],
-)
-def test_add_qt_binding_to_bootstrap_without_bootstrap(requirements) -> None:
-    assert add_qt_binding_to_bootstrap(requirements) is requirements
-
-
-def test_add_qt_binding_to_bootstrap() -> None:
-    requirements = {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
-    assert add_qt_binding_to_bootstrap(requirements) == _SAVED_REQUIREMENTS
-    # The original requirements are not modified
-    assert requirements == {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
-
-    # A pinned Qt binding is kept
-    requirements = {"bootstrap": {"distributions": {_QT_NAME: "0.1"}}}
-    assert add_qt_binding_to_bootstrap(requirements) is requirements
+def test_bootstrap_includes_qt_binding() -> None:
+    """Loading an `.ows` workflow requires Qt, an optional dependency."""
+    assert set(_bootstrap()) == {"ewoksorange", _QT_NAME}
 
 
 def test_ewoks_to_ows_adds_qt_binding_to_bootstrap(tmp_path) -> None:
@@ -440,6 +415,10 @@ def test_ewoks_to_ows_adds_qt_binding_to_bootstrap(tmp_path) -> None:
     ewoks_to_ows(graph, filename)
 
     graph_attrs = _read_ewoks_graph_attrs(filename)
-    assert graph_attrs["requirements"] == _SAVED_REQUIREMENTS
+    # Pinned distributions are kept
+    assert graph_attrs["requirements"]["bootstrap"]["distributions"] == {
+        "ewoksorange": "1.0",
+        _QT_NAME: _QT_VERSION,
+    }
     # The saved graph is not modified
     assert graph.graph.graph["requirements"] == _REQUIREMENTS

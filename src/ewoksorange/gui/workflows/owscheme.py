@@ -1,3 +1,4 @@
+import copy
 import json
 import logging
 import os
@@ -41,7 +42,7 @@ from ..owwidgets.registration import get_dynamic_widget_project_name
 from ..owwidgets.registration import get_owwidget_descriptions
 from ..owwidgets.types import is_ewoks_widget_class
 from ..utils import invalid_data
-from ._requirements import add_qt_binding_to_bootstrap
+from ._requirements import _bootstrap
 from .task_wrappers import OWWIDGET_TASKS_GENERATOR
 
 if sys.version_info >= (3, 10):
@@ -453,10 +454,16 @@ class OwsSchemeWrapper:
         self._ewoks_graph_attrs = {
             k: v for k, v in graph_attrs.items() if k not in ("id", "label", "ows")
         }
-        if self._ewoks_graph_attrs.get("requirements"):
-            self._ewoks_graph_attrs["requirements"] = add_qt_binding_to_bootstrap(
-                self._ewoks_graph_attrs["requirements"]
-            )
+        requirements = self._ewoks_graph_attrs.get("requirements")
+        if isinstance(requirements, dict) and requirements.get("bootstrap"):
+            # For example `ewoks convert` only adds ewoks and ewoksorange
+            requirements = copy.deepcopy(requirements)
+            distributions = requirements["bootstrap"].get("distributions") or {}
+            requirements["bootstrap"]["distributions"] = {
+                **_bootstrap(),
+                **distributions,
+            }
+            self._ewoks_graph_attrs["requirements"] = requirements
 
         ows = graph_attrs.get("ows", dict())
         self._annotations = [
@@ -617,11 +624,11 @@ def _read_ewoks_graph_attrs(source: Union[str, IO]) -> Optional[dict]:
 def _update_ewoks_graph_attrs(scheme: Scheme, requirements: Optional[dict]) -> None:
     """Replace the requirements of the workflow. Remove them when `requirements`
     is `None`. The requirements follow the latest graph schema: `schema_version`
-    is set to it. The Qt binding is added to the bootstrap distributions."""
+    is set to it."""
     ewoks_attrs = dict(scheme.get_runtime_env(_EWOKS_GRAPH_ATTRS_TAG) or {})
     ewoks_attrs.pop("requirements", None)
     if requirements is not None:
-        ewoks_attrs["requirements"] = add_qt_binding_to_bootstrap(requirements)
+        ewoks_attrs["requirements"] = requirements
         ewoks_attrs["schema_version"] = str(LATEST_VERSION)
     scheme.set_runtime_env(_EWOKS_GRAPH_ATTRS_TAG, ewoks_attrs or None)
 
