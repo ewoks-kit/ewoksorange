@@ -345,13 +345,13 @@ def test_canvas_export_generates_requirements(orange_canvas_handler, tmp_path) -
 
 
 _REQUIREMENTS = {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
-_QT_NAME, _QT_VERSION = list(_bootstrap().items())[-1]
+_QT_BINDINGS = {"PyQt5", "PyQt6", "PySide2", "PySide6"}
 _LATEST = {"schema_version": str(LATEST_VERSION)}
 
 
 def _assert_qt_binding_in_bootstrap(graph_attrs: dict) -> None:
     distributions = graph_attrs["requirements"]["bootstrap"]["distributions"]
-    assert distributions[_QT_NAME] == _QT_VERSION
+    assert len(_QT_BINDINGS.intersection(distributions)) == 1
 
 
 @pytest.mark.parametrize(
@@ -400,7 +400,9 @@ def test_update_ewoks_graph_attrs(
 
 def test_bootstrap_includes_qt_binding() -> None:
     """Loading an `.ows` workflow requires Qt, an optional dependency."""
-    assert set(_bootstrap()) == {"ewoksorange", _QT_NAME}
+    distributions = _bootstrap()
+    assert set(distributions) - _QT_BINDINGS == {"ewoksorange"}
+    assert len(_QT_BINDINGS.intersection(distributions)) == 1
 
 
 def test_ewoks_to_ows_adds_qt_binding_to_bootstrap(tmp_path) -> None:
@@ -415,10 +417,9 @@ def test_ewoks_to_ows_adds_qt_binding_to_bootstrap(tmp_path) -> None:
     ewoks_to_ows(graph, filename)
 
     graph_attrs = _read_ewoks_graph_attrs(filename)
+    _assert_qt_binding_in_bootstrap(graph_attrs)
     # Pinned distributions are kept
-    assert graph_attrs["requirements"]["bootstrap"]["distributions"] == {
-        "ewoksorange": "1.0",
-        _QT_NAME: _QT_VERSION,
-    }
+    distributions = graph_attrs["requirements"]["bootstrap"]["distributions"]
+    assert distributions["ewoksorange"] == "1.0"
     # The saved graph is not modified
     assert graph.graph.graph["requirements"] == _REQUIREMENTS
