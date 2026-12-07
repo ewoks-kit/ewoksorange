@@ -73,7 +73,7 @@ html_theme_options = {
         {
             "name": "ewoks",
             "url": "https://ewoks.readthedocs.io/en/stable",
-            "icon": "https://ewoks.esrf.fr/en/latest/_static/ewoks_for_sphinx_theme.svg",  # This svg contains dark / light mode information
+            "icon": "https://ewoks.esrf.fr/ewoks-logo.svg",  # This svg contains dark / light mode information
             "type": "local",
         },
     ],
