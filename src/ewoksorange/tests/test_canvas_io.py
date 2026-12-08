@@ -1,7 +1,18 @@
 import json
+from typing import Optional
+
+import pytest
+from defusedxml.ElementTree import parse as xml_parse
+from ewokscore import load_graph
+from ewokscore.graph.schema import LATEST_VERSION
 
 from ewoksorange.gui.canvas import menu
 from ewoksorange.gui.canvas.handler import OrangeCanvasHandler
+from ewoksorange.gui.workflows import owscheme
+from ewoksorange.gui.workflows.owscheme import ewoks_to_ows
+from ewoksorange.gui.workflows.owscheme import ows_to_ewoks
+
+from .utils import assert_ows_bootstrap
 
 
 def test_exported_json_matches_manual_workflow(
@@ -59,3 +70,71 @@ def test_exported_json_matches_manual_workflow(
         assert exported_workflow["nodes"][0]["id"] == "source"
         assert exported_workflow["nodes"][1]["id"] == "sink"
         assert exported_workflow["links"] == graph["links"]
+
+
+_INPUT_SCHEMA = {"a": {"type": "integer"}}
+
+_GRAPH = {
+    "graph": {
+        "id": "workflow",
+        "requirements": ["numpy"],
+        "input_schema": _INPUT_SCHEMA,
+    },
+    "nodes": [
+        {
+            "id": "sum",
+            "task_type": "class",
+            "task_identifier": "ewokscore.tests.examples.tasks.sumtask.SumTask",
+        }
+    ],
+}
+
+
+def _ows_file(filename: str, schema_version: Optional[str]) -> str:
+    """`.ows` file of `_GRAPH`, with this `schema_version` when provided."""
+    ewoks_to_ows(_GRAPH, filename)
+    if schema_version:
+        tree = xml_parse(filename)
+        elem = tree.getroot().find(owscheme._EWOKS_GRAPH_ATTRS_TAG)
+        attrs = {**json.loads(elem.text), "schema_version": schema_version}
+        elem.text = json.dumps(attrs)
+        tree.write(filename, encoding="utf-8", xml_declaration=True)
+    return filename
+
+
+@pytest.mark.parametrize("loaded_schema_version", [None, "1.3"])
+def test_canvas_save(
+    orange_canvas_handler, tmp_path, loaded_schema_version: Optional[str]
+) -> None:
+    """File > Save: the generated requirements replace the loaded ones and follow
+    the latest schema. The other graph attributes are kept."""
+    orange_canvas_handler.load_ows(
+        _ows_file(str(tmp_path / "loaded.ows"), loaded_schema_version)
+    )
+
+    filename = str(tmp_path / "saved.ows")
+    assert orange_canvas_handler.canvas.save_scheme_to(
+        orange_canvas_handler.scheme, filename
+    )
+
+    graph_attrs = ows_to_ewoks(filename).graph.graph
+    assert_ows_bootstrap(graph_attrs["requirements"])
+    assert graph_attrs["schema_version"] == str(LATEST_VERSION)
+    assert graph_attrs["input_schema"] == _INPUT_SCHEMA
+
+
+def test_canvas_export(orange_canvas_handler, tmp_path) -> None:
+    """File > Export Ewoks workflow: the exported workflow gets generated
+    requirements, the open document keeps the loaded ones."""
+    orange_canvas_handler.load_graph(_GRAPH)
+
+    filename = str(tmp_path / "exported.json")
+    menu._export_ewoks_workflow_to(orange_canvas_handler.canvas, filename)
+
+    graph_attrs = load_graph(filename).graph.graph
+    assert_ows_bootstrap(graph_attrs["requirements"])
+    assert graph_attrs["input_schema"] == _INPUT_SCHEMA
+    loaded = orange_canvas_handler.scheme.get_runtime_env(
+        owscheme._EWOKS_GRAPH_ATTRS_TAG
+    )
+    assert loaded["requirements"] == ["numpy"]

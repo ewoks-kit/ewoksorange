@@ -1,0 +1,70 @@
+import copy
+from typing import Optional
+
+import pytest
+from ewokscore.graph.schema import LATEST_VERSION
+from orangecanvas.scheme import Scheme
+
+from ..gui.workflows import owscheme
+from ..gui.workflows._requirements import add_bootstrap
+from .utils import assert_ows_bootstrap
+
+
+@pytest.mark.parametrize(
+    "requirements",
+    [
+        {"manager": {"name": "pip-venv"}},
+        {"manager": {"name": "pip-venv"}, "bootstrap": None},
+        {"bootstrap": {"distributions": {"ewoks": "7.0.0"}}},
+    ],
+)
+def test_add_bootstrap(requirements: dict) -> None:
+    original = copy.deepcopy(requirements)
+
+    result = add_bootstrap(requirements)
+
+    assert_ows_bootstrap(result)
+    assert requirements == original
+
+
+def test_add_bootstrap_keeps_pinned_distributions() -> None:
+    requirements = {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
+    result = add_bootstrap(requirements)
+    assert result["bootstrap"]["distributions"]["ewoksorange"] == "1.0"
+
+
+_REQUIREMENTS = {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
+_INPUT_SCHEMA = {"input_schema": {"a": {"type": "integer"}}}
+_LATEST = {"schema_version": str(LATEST_VERSION)}
+
+
+@pytest.mark.parametrize(
+    "loaded, requirements, expected",
+    [
+        (None, None, None),
+        (None, _REQUIREMENTS, {"requirements": _REQUIREMENTS, **_LATEST}),
+        (
+            {**_INPUT_SCHEMA, "requirements": ["numpy"], "schema_version": "1.3"},
+            None,
+            {**_INPUT_SCHEMA, "schema_version": "1.3"},
+        ),
+        (
+            {**_INPUT_SCHEMA, "requirements": ["numpy"], "schema_version": "1.3"},
+            _REQUIREMENTS,
+            {**_INPUT_SCHEMA, "requirements": _REQUIREMENTS, **_LATEST},
+        ),
+    ],
+)
+def test_update_ewoks_graph_attrs(
+    ewoksorange_qtapp,
+    loaded: Optional[dict],
+    requirements: Optional[dict],
+    expected: Optional[dict],
+) -> None:
+    """New requirements replace the loaded ones, with the latest schema version.
+    `None` removes them and keeps the loaded schema version. Other attributes are
+    kept."""
+    scheme = Scheme()
+    scheme.set_runtime_env(owscheme._EWOKS_GRAPH_ATTRS_TAG, loaded)
+    owscheme._update_ewoks_graph_attrs(scheme, requirements)
+    assert scheme.get_runtime_env(owscheme._EWOKS_GRAPH_ATTRS_TAG) == expected
