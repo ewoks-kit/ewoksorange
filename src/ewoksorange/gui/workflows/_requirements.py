@@ -4,6 +4,7 @@ from concurrent.futures import Future
 from typing import Dict
 from typing import Optional
 
+import AnyQt.QtCore  # noqa: F401 selects the Qt binding (`AnyQt.USED_API`)
 from ewokscore import requirements
 
 _lock = threading.Lock()
@@ -43,4 +44,21 @@ def _generate(future: Future, previous: Optional[threading.Thread]) -> None:
 
 
 def _bootstrap() -> Dict[str, str]:
-    return {"ewoksorange": importlib.metadata.version("ewoksorange")}
+    """Distributions needed to load an `.ows` workflow: ewoksorange and its Qt
+    binding, which is an optional dependency of ewoksorange."""
+    distributions = {"ewoksorange": importlib.metadata.version("ewoksorange")}
+    qt_binding = _QT_DISTRIBUTIONS.get(AnyQt.USED_API or "")
+    if qt_binding:
+        try:
+            distributions[qt_binding] = importlib.metadata.version(qt_binding)
+        except importlib.metadata.PackageNotFoundError:
+            pass
+    return distributions
+
+
+_QT_DISTRIBUTIONS = {
+    "pyqt5": "PyQt5",
+    "pyqt6": "PyQt6",
+    "pyside2": "PySide2",
+    "pyside6": "PySide6",
+}
