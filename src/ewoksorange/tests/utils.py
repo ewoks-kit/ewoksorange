@@ -37,7 +37,7 @@ def execute_task(
 QT_BINDINGS = {"PyQt5", "PyQt6", "PySide2", "PySide6"}
 
 
-def assert_ows_bootstrap(requirements: dict) -> None:
+def assert_ows_bootstrap_distributions(requirements: dict) -> None:
     """The bootstrap distributions can load an `.ows` workflow: ewoksorange and
     one Qt binding."""
     distributions = requirements["bootstrap"]["distributions"]

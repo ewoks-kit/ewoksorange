@@ -37,28 +37,26 @@ def _generate(future: Future, previous: Optional[threading.Thread]) -> None:
     if not future.set_running_or_notify_cancel():
         return
     try:
-        result = add_bootstrap(requirements.generate_requirements())
+        result = add_bootstrap_distributions(requirements.generate_requirements())
     except BaseException as ex:
         future.set_exception(ex)
     else:
         future.set_result(result)
 
 
-def add_bootstrap(requirements: dict) -> dict:
+def add_bootstrap_distributions(requirements: dict) -> dict:
     """Copy of the requirements with the distributions needed to load a workflow
-    saved by ewoksorange added to the bootstrap distributions. Distributions that
+    saved by ewoksorange added to its bootstrap distributions. Distributions that
     are already pinned are kept."""
     requirements = copy.deepcopy(requirements)
-    bootstrap = requirements.get("bootstrap") or {}
-    bootstrap["distributions"] = {
-        **_bootstrap(),
-        **(bootstrap.get("distributions") or {}),
-    }
+    bootstrap = requirements.pop("bootstrap", None) or {}
+    pinned = bootstrap.get("distributions") or {}
+    bootstrap["distributions"] = {**_ewoksorange_bootstrap_distributions(), **pinned}
     requirements["bootstrap"] = bootstrap
     return requirements
 
 
-def _bootstrap() -> Dict[str, str]:
+def _ewoksorange_bootstrap_distributions() -> Dict[str, str]:
     """Distributions needed to load an `.ows` workflow: ewoksorange and its Qt
     binding, which is an optional dependency of ewoksorange."""
     distributions = {"ewoksorange": importlib.metadata.version("ewoksorange")}

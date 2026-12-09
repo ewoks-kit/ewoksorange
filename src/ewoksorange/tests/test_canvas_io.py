@@ -1,5 +1,4 @@
 import json
-from typing import Optional
 
 import pytest
 from defusedxml.ElementTree import parse as xml_parse
@@ -12,7 +11,7 @@ from ewoksorange.gui.workflows import owscheme
 from ewoksorange.gui.workflows.owscheme import ewoks_to_ows
 from ewoksorange.gui.workflows.owscheme import ows_to_ewoks
 
-from .utils import assert_ows_bootstrap
+from .utils import assert_ows_bootstrap_distributions
 
 
 def test_exported_json_matches_manual_workflow(
@@ -90,27 +89,30 @@ _GRAPH = {
 }
 
 
-def _ows_file(filename: str, schema_version: Optional[str]) -> str:
-    """`.ows` file of `_GRAPH`, with this `schema_version` when provided."""
+def _ows_file(filename: str, schema_version: str) -> str:
+    """`.ows` file of `_GRAPH` with this `schema_version`."""
     ewoks_to_ows(_GRAPH, filename)
-    if schema_version:
-        tree = xml_parse(filename)
-        elem = tree.getroot().find(owscheme._EWOKS_GRAPH_ATTRS_TAG)
-        attrs = {**json.loads(elem.text), "schema_version": schema_version}
-        elem.text = json.dumps(attrs)
-        tree.write(filename, encoding="utf-8", xml_declaration=True)
+    tree = xml_parse(filename)
+    elem = tree.getroot().find(owscheme._EWOKS_GRAPH_ATTRS_TAG)
+    attrs = {**json.loads(elem.text), "schema_version": schema_version}
+    elem.text = json.dumps(attrs)
+    tree.write(filename, encoding="utf-8", xml_declaration=True)
     return filename
 
 
-@pytest.mark.parametrize("loaded_schema_version", [None, "1.3"])
-def test_canvas_save(
-    orange_canvas_handler, tmp_path, loaded_schema_version: Optional[str]
-) -> None:
-    """File > Save: the generated requirements replace the loaded ones and follow
-    the latest schema. The other graph attributes are kept."""
-    orange_canvas_handler.load_ows(
-        _ows_file(str(tmp_path / "loaded.ows"), loaded_schema_version)
-    )
+@pytest.mark.parametrize("opened", ["new", "load_graph", "load_ows_v1.3"])
+def test_canvas_save(orange_canvas_handler, tmp_path, opened: str) -> None:
+    """File > Save of a new workflow, of an ewoks graph and of an `.ows` with an
+    older schema version: the generated requirements replace the loaded ones and
+    follow the latest schema. The other graph attributes are kept."""
+    if opened == "load_graph":
+        orange_canvas_handler.load_graph(_GRAPH)
+    elif opened == "load_ows_v1.3":
+        orange_canvas_handler.load_ows(_ows_file(str(tmp_path / "loaded.ows"), "1.3"))
+        loaded = orange_canvas_handler.scheme.get_runtime_env(
+            owscheme._EWOKS_GRAPH_ATTRS_TAG
+        )
+        assert loaded["schema_version"] == "1.3"
 
     filename = str(tmp_path / "saved.ows")
     assert orange_canvas_handler.canvas.save_scheme_to(
@@ -118,9 +120,10 @@ def test_canvas_save(
     )
 
     graph_attrs = ows_to_ewoks(filename).graph.graph
-    assert_ows_bootstrap(graph_attrs["requirements"])
+    assert_ows_bootstrap_distributions(graph_attrs["requirements"])
     assert graph_attrs["schema_version"] == str(LATEST_VERSION)
-    assert graph_attrs["input_schema"] == _INPUT_SCHEMA
+    if opened != "new":
+        assert graph_attrs["input_schema"] == _INPUT_SCHEMA
 
 
 def test_canvas_export(orange_canvas_handler, tmp_path) -> None:
@@ -132,7 +135,7 @@ def test_canvas_export(orange_canvas_handler, tmp_path) -> None:
     menu._export_ewoks_workflow_to(orange_canvas_handler.canvas, filename)
 
     graph_attrs = load_graph(filename).graph.graph
-    assert_ows_bootstrap(graph_attrs["requirements"])
+    assert_ows_bootstrap_distributions(graph_attrs["requirements"])
     assert graph_attrs["input_schema"] == _INPUT_SCHEMA
     loaded = orange_canvas_handler.scheme.get_runtime_env(
         owscheme._EWOKS_GRAPH_ATTRS_TAG

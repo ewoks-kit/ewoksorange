@@ -19,7 +19,7 @@ from ..gui.workflows.owscheme import graph_is_supported
 from ..gui.workflows.owscheme import ows_to_ewoks
 from ..gui.workflows.owscheme import read_ows
 from ..gui.workflows.task_wrappers import OWWIDGET_TASKS_GENERATOR
-from .utils import assert_ows_bootstrap
+from .utils import assert_ows_bootstrap_distributions
 
 _FakeEntryPoint = namedtuple("_FakeEntryPoint", ["target", "dist"])
 
@@ -223,7 +223,7 @@ def test_read_ewoks_graph_attrs_restores_stream_position_on_failure(tmp_path):
         assert stream.tell() == 0
 
 
-def test_ewoks_to_ows_adds_bootstrap(tmp_path) -> None:
+def test_ewoks_to_ows_adds_bootstrap_distributions(tmp_path) -> None:
     """`ewoks convert` only pins ewoks and ewoksorange: the `.ows` also needs Qt
     to be loaded in the bootstrap environment."""
     requirements = {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
@@ -237,7 +237,7 @@ def test_ewoks_to_ows_adds_bootstrap(tmp_path) -> None:
     ewoks_to_ows(graph, filename)
 
     saved = _read_ewoks_graph_attrs(filename)["requirements"]
-    assert_ows_bootstrap(saved)
+    assert_ows_bootstrap_distributions(saved)
     assert saved["bootstrap"]["distributions"]["ewoksorange"] == "1.0"
     # The converted graph is not modified
     assert graph.graph.graph["requirements"] == requirements

@@ -6,8 +6,8 @@ from ewokscore.graph.schema import LATEST_VERSION
 from orangecanvas.scheme import Scheme
 
 from ..gui.workflows import owscheme
-from ..gui.workflows._requirements import add_bootstrap
-from .utils import assert_ows_bootstrap
+from ..gui.workflows._requirements import add_bootstrap_distributions
+from .utils import assert_ows_bootstrap_distributions
 
 
 @pytest.mark.parametrize(
@@ -18,18 +18,18 @@ from .utils import assert_ows_bootstrap
         {"bootstrap": {"distributions": {"ewoks": "7.0.0"}}},
     ],
 )
-def test_add_bootstrap(requirements: dict) -> None:
+def test_add_bootstrap_distributions(requirements: dict) -> None:
     original = copy.deepcopy(requirements)
 
-    result = add_bootstrap(requirements)
+    result = add_bootstrap_distributions(requirements)
 
-    assert_ows_bootstrap(result)
+    assert_ows_bootstrap_distributions(result)
     assert requirements == original
 
 
-def test_add_bootstrap_keeps_pinned_distributions() -> None:
+def test_add_bootstrap_distributions_keeps_pinned() -> None:
     requirements = {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
-    result = add_bootstrap(requirements)
+    result = add_bootstrap_distributions(requirements)
     assert result["bootstrap"]["distributions"]["ewoksorange"] == "1.0"
 
 
