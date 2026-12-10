@@ -1,3 +1,4 @@
+import importlib.metadata
 import json
 
 import pytest
@@ -8,6 +9,8 @@ from ewokscore.graph.schema import LATEST_VERSION
 from ewoksorange.gui.canvas import menu
 from ewoksorange.gui.canvas.handler import OrangeCanvasHandler
 from ewoksorange.gui.workflows import owscheme
+from ewoksorange.gui.workflows._requirements import add_bootstrap_distributions
+from ewoksorange.gui.workflows.owscheme import _read_ewoks_graph_attrs
 from ewoksorange.gui.workflows.owscheme import ewoks_to_ows
 from ewoksorange.gui.workflows.owscheme import ows_to_ewoks
 
@@ -73,10 +76,18 @@ def test_exported_json_matches_manual_workflow(
 
 _INPUT_SCHEMA = {"a": {"type": "integer"}}
 
+# Requirements that cannot come from the current environment
+_LOADED_REQUIREMENTS = {
+    "manager": {"name": "fake-manager", "version": "0.0.1"},
+    "bootstrap": {
+        "distributions": {"fake-distribution": "0.0.1", "ewoksorange": "0.0.1"}
+    },
+}
+
 _GRAPH = {
     "graph": {
         "id": "workflow",
-        "requirements": ["numpy"],
+        "requirements": _LOADED_REQUIREMENTS,
         "input_schema": _INPUT_SCHEMA,
     },
     "nodes": [
@@ -103,8 +114,9 @@ def _ows_file(filename: str, schema_version: str) -> str:
 @pytest.mark.parametrize("opened", ["new", "load_graph", "load_ows_v1.3"])
 def test_canvas_save(orange_canvas_handler, tmp_path, opened: str) -> None:
     """File > Save of a new workflow, of an ewoks graph and of an `.ows` with an
-    older schema version: the generated requirements replace the loaded ones and
-    follow the latest schema. The other graph attributes are kept."""
+    older schema version: the requirements of the current environment replace the
+    loaded ones and follow the latest schema. The other graph attributes are
+    kept."""
     if opened == "load_graph":
         orange_canvas_handler.load_graph(_GRAPH)
     elif opened == "load_ows_v1.3":
@@ -120,7 +132,13 @@ def test_canvas_save(orange_canvas_handler, tmp_path, opened: str) -> None:
     )
 
     graph_attrs = ows_to_ewoks(filename).graph.graph
-    assert_ows_bootstrap_distributions(graph_attrs["requirements"])
+    requirements = graph_attrs["requirements"]
+    assert requirements == _read_ewoks_graph_attrs(filename)["requirements"]
+    assert_ows_bootstrap_distributions(requirements)
+    distributions = requirements["bootstrap"]["distributions"]
+    assert requirements["manager"]["name"] != "fake-manager"
+    assert "fake-distribution" not in distributions
+    assert distributions["ewoksorange"] == importlib.metadata.version("ewoksorange")
     assert graph_attrs["schema_version"] == str(LATEST_VERSION)
     if opened != "new":
         assert graph_attrs["input_schema"] == _INPUT_SCHEMA
@@ -140,4 +158,5 @@ def test_canvas_export(orange_canvas_handler, tmp_path) -> None:
     loaded = orange_canvas_handler.scheme.get_runtime_env(
         owscheme._EWOKS_GRAPH_ATTRS_TAG
     )
-    assert loaded["requirements"] == ["numpy"]
+    # Loading adds the bootstrap distributions, like Import
+    assert loaded["requirements"] == add_bootstrap_distributions(_LOADED_REQUIREMENTS)

@@ -226,7 +226,7 @@ def test_read_ewoks_graph_attrs_restores_stream_position_on_failure(tmp_path):
 def test_ewoks_to_ows_adds_bootstrap_distributions(tmp_path) -> None:
     """`ewoks convert` only pins ewoks and ewoksorange: the `.ows` also needs Qt
     to be loaded in the bootstrap environment."""
-    requirements = {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
+    requirements = {"bootstrap": {"distributions": {"ewoks": "7.0.0"}}}
     graph = load_graph(
         {
             **_GRAPH_WITH_ATTRS,
@@ -238,6 +238,3 @@ def test_ewoks_to_ows_adds_bootstrap_distributions(tmp_path) -> None:
 
     saved = _read_ewoks_graph_attrs(filename)["requirements"]
     assert_ows_bootstrap_distributions(saved)
-    assert saved["bootstrap"]["distributions"]["ewoksorange"] == "1.0"
-    # The converted graph is not modified
-    assert graph.graph.graph["requirements"] == requirements

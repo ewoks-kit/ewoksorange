@@ -7,6 +7,7 @@ from orangecanvas.scheme import Scheme
 
 from ..gui.workflows import owscheme
 from ..gui.workflows._requirements import add_bootstrap_distributions
+from .utils import QT_BINDINGS
 from .utils import assert_ows_bootstrap_distributions
 
 
@@ -15,16 +16,26 @@ from .utils import assert_ows_bootstrap_distributions
     [
         {"manager": {"name": "pip-venv"}},
         {"manager": {"name": "pip-venv"}, "bootstrap": None},
-        {"bootstrap": {"distributions": {"ewoks": "7.0.0"}}},
+        {
+            "manager": {"name": "pip-venv"},
+            "bootstrap": {"distributions": {"ewoks": "7.0.0"}},
+        },
     ],
 )
 def test_add_bootstrap_distributions(requirements: dict) -> None:
+    """Only ewoksorange and one Qt binding are added. The other requirements and
+    pinned distributions are kept and the input is not modified."""
     original = copy.deepcopy(requirements)
 
     result = add_bootstrap_distributions(requirements)
 
     assert_ows_bootstrap_distributions(result)
     assert requirements == original
+    assert result["manager"] == original["manager"]
+    pinned = (original.get("bootstrap") or {}).get("distributions", {})
+    distributions = result["bootstrap"]["distributions"]
+    assert pinned.items() <= distributions.items()
+    assert set(distributions) - QT_BINDINGS == {"ewoksorange", *pinned}
 
 
 def test_add_bootstrap_distributions_keeps_pinned() -> None:
