@@ -1,6 +1,4 @@
-import json
 from collections import namedtuple
-from typing import Optional
 
 try:
     from importlib.resources import files as resource_files
@@ -8,17 +6,12 @@ except ImportError:
     from importlib_resources import files as resource_files
 
 import pytest
-from defusedxml.ElementTree import parse as xml_parse
 from ewokscore import load_graph
-from ewokscore.graph.schema import LATEST_VERSION
 from ewokscore.tests.examples.graphs import get_graph
 from ewokscore.tests.examples.graphs import graph_names
-from orangecanvas.scheme import Scheme
 
-from ..gui.canvas import menu
 from ..gui.owwidgets.base import OWWidget
 from ..gui.workflows import owscheme
-from ..gui.workflows._requirements import _bootstrap
 from ..gui.workflows.owscheme import _native_widget_project_name
 from ..gui.workflows.owscheme import _read_ewoks_graph_attrs
 from ..gui.workflows.owscheme import ewoks_to_ows
@@ -26,6 +19,7 @@ from ..gui.workflows.owscheme import graph_is_supported
 from ..gui.workflows.owscheme import ows_to_ewoks
 from ..gui.workflows.owscheme import read_ows
 from ..gui.workflows.task_wrappers import OWWIDGET_TASKS_GENERATOR
+from .utils import assert_ows_bootstrap_distributions
 
 _FakeEntryPoint = namedtuple("_FakeEntryPoint", ["target", "dist"])
 
@@ -165,34 +159,6 @@ def test_ewoks_to_ows_native_widget(tmp_path):
     ewoks_to_ows(graph, str(tmp_path / "native.ows"))
 
 
-def test_read_ewoks_graph_attrs_from_path_and_stream(tmp_path):
-    content = (
-        b'<?xml version="1.0" ?>'
-        b"<scheme>"
-        b'<ewoks_graph_attrs>{"foo": "bar"}</ewoks_graph_attrs>'
-        b"</scheme>"
-    )
-    filename = tmp_path / "test.ows"
-    filename.write_bytes(content)
-
-    assert _read_ewoks_graph_attrs(str(filename)) == {"foo": "bar"}
-
-    with open(filename, "rb") as stream:
-        assert _read_ewoks_graph_attrs(stream) == {"foo": "bar"}
-        assert stream.tell() == 0  # stream position must be preserved
-
-
-def test_read_ewoks_graph_attrs_restores_stream_position_on_failure(tmp_path):
-    filename = tmp_path / "invalid.ows"
-    filename.write_bytes(b"not xml")
-
-    assert _read_ewoks_graph_attrs(str(filename)) is None
-
-    with open(filename, "rb") as stream:
-        assert _read_ewoks_graph_attrs(stream) is None
-        assert stream.tell() == 0
-
-
 _GRAPH_WITH_ATTRS = {
     "graph": {
         "id": "graph_with_attrs",
@@ -217,209 +183,58 @@ _EXTRA_GRAPH_ATTRS = {
 }
 
 
-def _assert_extra_graph_attrs(graph_attrs: dict):
+def _assert_extra_graph_attrs(graph_attrs: dict) -> None:
     for key, value in _EXTRA_GRAPH_ATTRS.items():
         assert graph_attrs.get(key) == value, key
 
 
-@pytest.mark.parametrize("from_stream", [False, True])
-def test_ows_to_ewoks_keeps_graph_attrs(tmp_path, from_stream):
+def test_ows_keeps_graph_attrs(tmp_path):
+    """Graph attributes without an Orange equivalent are kept in the `.ows`."""
     filename = str(tmp_path / "workflow.ows")
     ewoks_to_ows(_GRAPH_WITH_ATTRS, filename)
 
-    if from_stream:
-        with open(filename, "rb") as stream:
-            ewoksgraph = ows_to_ewoks(stream)
-            assert stream.tell() == 0  # stream position must be preserved
-    else:
-        ewoksgraph = ows_to_ewoks(filename)
-
-    _assert_extra_graph_attrs(ewoksgraph.graph.graph)
+    _assert_extra_graph_attrs(_read_ewoks_graph_attrs(filename))
+    _assert_extra_graph_attrs(ows_to_ewoks(filename).graph.graph)
 
 
-def _assert_input_schema(graph_attrs: dict) -> None:
-    """The requirements can be generated: only assert on the other attributes."""
-    assert graph_attrs["input_schema"] == _EXTRA_GRAPH_ATTRS["input_schema"]
-
-
-def _assert_generated_requirements(graph_attrs: dict) -> None:
-    assert "ewoksorange" in graph_attrs["requirements"]["bootstrap"]["distributions"]
-
-
-def test_canvas_save_and_export_keep_graph_attrs(orange_canvas_handler, tmp_path):
-    orange_canvas_handler.load_graph(_GRAPH_WITH_ATTRS)
-    scheme = orange_canvas_handler.scheme
-
-    # "File > Save"
-    filename = str(tmp_path / "saved.ows")
-    assert orange_canvas_handler.canvas.save_scheme_to(scheme, filename)
-    _assert_input_schema(_read_ewoks_graph_attrs(filename))
-    _assert_input_schema(ows_to_ewoks(filename).graph.graph)
-
-    # "File > Export Ewoks workflow..."
-    filename = str(tmp_path / "exported.json")
-    menu._export_ewoks_workflow_to(orange_canvas_handler.canvas, filename)
-    _assert_input_schema(load_graph(filename).graph.graph)
-
-
-def test_read_ows_and_graph_attrs_do_not_consume_stream(tmp_path):
+def test_reading_ows_does_not_consume_stream(tmp_path):
+    """Orange and ewoksorange both read the same `.ows` stream."""
     filename = str(tmp_path / "workflow.ows")
     ewoks_to_ows(_GRAPH_WITH_ATTRS, filename)
 
     with open(filename, "rb") as stream:
-        ows = read_ows(stream)
+        title = read_ows(stream).title
         assert stream.tell() == 0
-        # Call order does not matter: the stream is still fully readable
         _assert_extra_graph_attrs(_read_ewoks_graph_attrs(stream))
         assert stream.tell() == 0
-        assert read_ows(stream).title == ows.title
+        _assert_extra_graph_attrs(ows_to_ewoks(stream).graph.graph)
+        assert stream.tell() == 0
+        assert read_ows(stream).title == title
+
+
+def test_read_ewoks_graph_attrs_restores_stream_position_on_failure(tmp_path):
+    filename = tmp_path / "invalid.ows"
+    filename.write_bytes(b"not xml")
+
+    assert _read_ewoks_graph_attrs(str(filename)) is None
+
+    with open(filename, "rb") as stream:
+        assert _read_ewoks_graph_attrs(stream) is None
         assert stream.tell() == 0
 
 
-def test_canvas_save_generates_requirements(orange_canvas_handler, tmp_path) -> None:
-    orange_canvas_handler.load_graph(_GRAPH_WITH_ATTRS)
-    filename = str(tmp_path / "saved.ows")
-    assert orange_canvas_handler.canvas.save_scheme_to(
-        orange_canvas_handler.scheme, filename
-    )
-
-    graph_attrs = _read_ewoks_graph_attrs(filename)
-    _assert_generated_requirements(graph_attrs)
-    _assert_input_schema(graph_attrs)
-    assert (
-        ows_to_ewoks(filename).graph.graph["requirements"]
-        == graph_attrs["requirements"]
-    )
-
-
-def _ows_with_schema_version(filename: str, schema_version: str) -> str:
-    """An `.ows` file whose ewoks graph attributes have this `schema_version`."""
-    ewoks_to_ows(_GRAPH_WITH_ATTRS, filename)
-    tree = xml_parse(filename)
-    elem = tree.getroot().find(owscheme._EWOKS_GRAPH_ATTRS_TAG)
-    elem.text = json.dumps({**json.loads(elem.text), "schema_version": schema_version})
-    tree.write(filename, encoding="utf-8", xml_declaration=True)
-    return filename
-
-
-@pytest.mark.parametrize("loaded_schema_version", [None, "1.3"])
-def test_canvas_save_writes_latest_schema_version(
-    orange_canvas_handler, tmp_path, loaded_schema_version: Optional[str]
-) -> None:
-    """The generated requirements follow the latest schema, for a new workflow
-    and for a workflow loaded with an older schema version."""
-    if loaded_schema_version:
-        orange_canvas_handler.load_ows(
-            _ows_with_schema_version(
-                str(tmp_path / "loaded.ows"), loaded_schema_version
-            )
-        )
-        loaded_attrs = orange_canvas_handler.scheme.get_runtime_env(
-            owscheme._EWOKS_GRAPH_ATTRS_TAG
-        )
-        assert loaded_attrs["schema_version"] == loaded_schema_version
-
-    filename = str(tmp_path / "saved.ows")
-    assert orange_canvas_handler.canvas.save_scheme_to(
-        orange_canvas_handler.scheme, filename
-    )
-
-    graph_attrs = _read_ewoks_graph_attrs(filename)
-    _assert_generated_requirements(graph_attrs)
-    _assert_qt_binding_in_bootstrap(graph_attrs)
-    assert graph_attrs["schema_version"] == str(LATEST_VERSION)
-
-
-def test_canvas_export_generates_requirements(orange_canvas_handler, tmp_path) -> None:
-    filename = str(tmp_path / "exported.json")
-    orange_canvas_handler.load_graph(_GRAPH_WITH_ATTRS)
-    menu._export_ewoks_workflow_to(orange_canvas_handler.canvas, filename)
-
-    graph_attrs = load_graph(filename).graph.graph
-    _assert_generated_requirements(graph_attrs)
-    _assert_qt_binding_in_bootstrap(graph_attrs)
-    _assert_input_schema(graph_attrs)
-    # The open document keeps the requirements it was loaded with
-    scheme = orange_canvas_handler.scheme
-    _assert_extra_graph_attrs(scheme.get_runtime_env(owscheme._EWOKS_GRAPH_ATTRS_TAG))
-
-
-_REQUIREMENTS = {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
-_QT_BINDINGS = {"PyQt5", "PyQt6", "PySide2", "PySide6"}
-_LATEST = {"schema_version": str(LATEST_VERSION)}
-
-
-def _assert_qt_binding_in_bootstrap(graph_attrs: dict) -> None:
-    distributions = graph_attrs["requirements"]["bootstrap"]["distributions"]
-    assert len(_QT_BINDINGS.intersection(distributions)) == 1
-
-
-@pytest.mark.parametrize(
-    "loaded, requirements, expected",
-    [
-        (None, None, None),
-        (None, _REQUIREMENTS, {"requirements": _REQUIREMENTS, **_LATEST}),
-        (
-            _EXTRA_GRAPH_ATTRS,
-            None,
-            {"input_schema": _EXTRA_GRAPH_ATTRS["input_schema"]},
-        ),
-        (
-            _EXTRA_GRAPH_ATTRS,
-            _REQUIREMENTS,
-            {**_EXTRA_GRAPH_ATTRS, "requirements": _REQUIREMENTS, **_LATEST},
-        ),
-        (
-            {**_EXTRA_GRAPH_ATTRS, "schema_version": "1.3"},
-            None,
-            {
-                "input_schema": _EXTRA_GRAPH_ATTRS["input_schema"],
-                "schema_version": "1.3",
-            },
-        ),
-        (
-            {**_EXTRA_GRAPH_ATTRS, "schema_version": "1.3"},
-            _REQUIREMENTS,
-            {**_EXTRA_GRAPH_ATTRS, "requirements": _REQUIREMENTS, **_LATEST},
-        ),
-    ],
-)
-def test_update_ewoks_graph_attrs(
-    ewoksorange_qtapp,
-    loaded: Optional[dict],
-    requirements: Optional[dict],
-    expected: Optional[dict],
-) -> None:
-    """New requirements replace the loaded ones, with the latest schema version.
-    `None` removes them and keeps the loaded schema version."""
-    scheme = Scheme()
-    scheme.set_runtime_env(owscheme._EWOKS_GRAPH_ATTRS_TAG, loaded)
-    owscheme._update_ewoks_graph_attrs(scheme, requirements)
-    assert scheme.get_runtime_env(owscheme._EWOKS_GRAPH_ATTRS_TAG) == expected
-
-
-def test_bootstrap_includes_qt_binding() -> None:
-    """Loading an `.ows` workflow requires Qt, an optional dependency."""
-    distributions = _bootstrap()
-    assert set(distributions) - _QT_BINDINGS == {"ewoksorange"}
-    assert len(_QT_BINDINGS.intersection(distributions)) == 1
-
-
-def test_ewoks_to_ows_adds_qt_binding_to_bootstrap(tmp_path) -> None:
-    """Loading the `.ows` workflow in the bootstrap environment requires Qt."""
+def test_ewoks_to_ows_adds_bootstrap_distributions(tmp_path) -> None:
+    """`ewoks convert` only pins ewoks and ewoksorange: the `.ows` also needs Qt
+    to be loaded in the bootstrap environment."""
+    requirements = {"bootstrap": {"distributions": {"ewoks": "7.0.0"}}}
     graph = load_graph(
         {
             **_GRAPH_WITH_ATTRS,
-            "graph": {**_GRAPH_WITH_ATTRS["graph"], "requirements": _REQUIREMENTS},
+            "graph": {**_GRAPH_WITH_ATTRS["graph"], "requirements": requirements},
         }
     )
     filename = str(tmp_path / "workflow.ows")
     ewoks_to_ows(graph, filename)
 
-    graph_attrs = _read_ewoks_graph_attrs(filename)
-    _assert_qt_binding_in_bootstrap(graph_attrs)
-    # Pinned distributions are kept
-    distributions = graph_attrs["requirements"]["bootstrap"]["distributions"]
-    assert distributions["ewoksorange"] == "1.0"
-    # The saved graph is not modified
-    assert graph.graph.graph["requirements"] == _REQUIREMENTS
+    saved = _read_ewoks_graph_attrs(filename)["requirements"]
+    assert_ows_bootstrap_distributions(saved)

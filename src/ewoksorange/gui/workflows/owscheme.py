@@ -1,4 +1,3 @@
-import copy
 import json
 import logging
 import os
@@ -42,7 +41,7 @@ from ..owwidgets.registration import get_dynamic_widget_project_name
 from ..owwidgets.registration import get_owwidget_descriptions
 from ..owwidgets.types import is_ewoks_widget_class
 from ..utils import invalid_data
-from ._requirements import _bootstrap
+from ._requirements import add_bootstrap_distributions
 from .task_wrappers import OWWIDGET_TASKS_GENERATOR
 
 if sys.version_info >= (3, 10):
@@ -457,13 +456,9 @@ class OwsSchemeWrapper:
         requirements = self._ewoks_graph_attrs.get("requirements")
         if isinstance(requirements, dict) and requirements.get("bootstrap"):
             # For example `ewoks convert` only adds ewoks and ewoksorange
-            requirements = copy.deepcopy(requirements)
-            distributions = requirements["bootstrap"].get("distributions") or {}
-            requirements["bootstrap"]["distributions"] = {
-                **_bootstrap(),
-                **distributions,
-            }
-            self._ewoks_graph_attrs["requirements"] = requirements
+            self._ewoks_graph_attrs["requirements"] = add_bootstrap_distributions(
+                requirements
+            )
 
         ows = graph_attrs.get("ows", dict())
         self._annotations = [
