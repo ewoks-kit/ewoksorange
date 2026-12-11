@@ -1,6 +1,7 @@
 import json
 from functools import partial
 
+import pytest
 from AnyQt import QtCore
 from ewokscore import missing_data
 
@@ -180,3 +181,16 @@ def test_parameterform(ewoksorange_qtapp, tmp_path):
 
     form.set_parameter_value("choice", "wrong")
     assert form.get_parameter_value("choice") == missing_data.MISSING_DATA
+
+
+@pytest.mark.parametrize("value_for_type", ["", False, ["choice1", "choice2"]])
+def test_parameterform_readonly(ewoksorange_qtapp, value_for_type):
+    """Read-only and enabled are independent."""
+    form = ParameterForm()
+    form.addParameter("parameter", value_for_type=value_for_type, readonly=True)
+    assert form.get_parameter_readonly("parameter")
+    assert form.get_parameter_enabled("parameter")
+
+    form.set_parameter_readonly("parameter", False)
+    assert not form.get_parameter_readonly("parameter")
+    assert form.get_parameter_enabled("parameter")
