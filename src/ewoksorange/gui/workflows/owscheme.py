@@ -3,6 +3,7 @@ import logging
 import os
 import sys
 from collections import namedtuple
+from contextlib import contextmanager
 from pathlib import Path
 from typing import IO
 from typing import Callable
@@ -19,12 +20,14 @@ from xml.etree import ElementTree
 from defusedxml.ElementTree import parse as xml_parse
 from ewokscore import load_graph
 from ewokscore.graph import TaskGraph
+from ewokscore.graph.schema import LATEST_VERSION
 from ewokscore.graph.serialize import GraphRepresentation
 from ewokscore.inittask import task_executable_info
 from ewokscore.node import get_node_label
 from ewokscore.task import Task
 from ewoksutils.import_utils import import_qualname
 from ewoksutils.import_utils import qualname
+from orangecanvas.scheme import Scheme
 from orangecanvas.scheme import annotations
 from orangecanvas.scheme import readwrite
 
@@ -38,6 +41,7 @@ from ..owwidgets.registration import get_dynamic_widget_project_name
 from ..owwidgets.registration import get_owwidget_descriptions
 from ..owwidgets.types import is_ewoks_widget_class
 from ..utils import invalid_data
+from ._requirements import add_bootstrap_distributions
 from .task_wrappers import OWWIDGET_TASKS_GENERATOR
 
 if sys.version_info >= (3, 10):
@@ -449,6 +453,12 @@ class OwsSchemeWrapper:
         self._ewoks_graph_attrs = {
             k: v for k, v in graph_attrs.items() if k not in ("id", "label", "ows")
         }
+        requirements = self._ewoks_graph_attrs.get("requirements")
+        if isinstance(requirements, dict) and requirements.get("bootstrap"):
+            # For example `ewoks convert` only adds ewoks and ewoksorange
+            self._ewoks_graph_attrs["requirements"] = add_bootstrap_distributions(
+                requirements
+            )
 
         ows = graph_attrs.get("ows", dict())
         self._annotations = [
@@ -481,10 +491,8 @@ class OwsSchemeWrapper:
                 self._widget_classes[node_attrs["id"]] = widget_class
             elif task_type == "generated":
                 # native widgets use-case
-                widget_metaclass = import_qualname(node_attrs["task_identifier"])
-                if issubclass(widget_metaclass, OWBaseWidget):
-                    instance = widget_metaclass()
-                    widget_class = instance.__class__
+                widget_class = import_qualname(node_attrs["task_identifier"])
+                if issubclass(widget_class, OWBaseWidget):
                     node_attrs["qualified_name"] = qualname(widget_class)
                     node_attrs["project_name"] = _native_widget_project_name(
                         widget_class
@@ -583,27 +591,47 @@ class OwsSchemeWrapper:
 _EWOKS_GRAPH_ATTRS_TAG = "ewoks_graph_attrs"
 
 
+@contextmanager
+def _preserve_stream_position(source: Union[str, os.PathLike, IO]) -> Iterator[None]:
+    if isinstance(source, (str, os.PathLike)) or not source.seekable():
+        yield
+        return
+    pos = source.tell()
+    try:
+        yield
+    finally:
+        source.seek(pos)
+
+
 def _read_ewoks_graph_attrs(source: Union[str, IO]) -> Optional[dict]:
     """Extract ewoks graph attributes from the dedicated XML element, if present."""
-    pos = None
     try:
-        if not isinstance(source, str) and hasattr(source, "tell"):
-            pos = source.tell()
-        root = xml_parse(source).getroot()
+        with _preserve_stream_position(source):
+            root = xml_parse(source).getroot()
         elem = root.find(_EWOKS_GRAPH_ATTRS_TAG)
         if elem is not None and elem.text:
             return json.loads(elem.text)
     except Exception:
         logger.debug("Failed to read ewoks graph attributes", exc_info=True)
-    finally:
-        if pos is not None and not isinstance(source, str):
-            source.seek(pos)
     return None
+
+
+def _update_ewoks_graph_attrs(scheme: Scheme, requirements: Optional[dict]) -> None:
+    """Replace the requirements of the workflow. Remove them when `requirements`
+    is `None`. The requirements follow the latest graph schema: `schema_version`
+    is set to it."""
+    ewoks_attrs = dict(scheme.get_runtime_env(_EWOKS_GRAPH_ATTRS_TAG) or {})
+    ewoks_attrs.pop("requirements", None)
+    if requirements is not None:
+        ewoks_attrs["requirements"] = requirements
+        ewoks_attrs["schema_version"] = str(LATEST_VERSION)
+    scheme.set_runtime_env(_EWOKS_GRAPH_ATTRS_TAG, ewoks_attrs or None)
 
 
 def read_ows(source: Union[str, IO]) -> ReadSchemeType:
     """Read an Orange Workflow Scheme from a file or a stream."""
-    return _original_parse_ows_stream(source)
+    with _preserve_stream_position(source):
+        return _original_parse_ows_stream(source)
 
 
 def write_ows(scheme: OwsSchemeWrapper, destination: Union[str, IO]):

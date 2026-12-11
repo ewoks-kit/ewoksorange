@@ -89,6 +89,7 @@ def _native_owwidget_task_wrapper(
     """Wrap a native Orange widget with an Ewoks task"""
     input_signals = _signals.get_signal_list(widget_class, "inputs")
     optional_input_names = {input.ewoksname for input in input_signals}
+    optional_input_names |= set(settings.get_settings(widget_class))
     output_signals = _signals.get_signal_list(widget_class, "outputs")
     output_names = {output.ewoksname for output in output_signals}
     input_names = tuple()
