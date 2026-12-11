@@ -143,10 +143,11 @@ class TaskController(ABC):
         on_started: Callable[[], None],
         on_progress: Optional[Callable[[float], None]] = None,
     ) -> None:
-        """Call the callbacks on the events of the task.
+        """Register callbacks for the events of the task. They are called later,
+        when the events occur.
 
-        Only for controllers that receive these events through a channel separate
-        from task completion.
+        Only for controllers that cannot get the events from the task directly, for
+        example when the task runs in another process.
 
         :param on_about_to_start: called once when the task may start, before the
                                   task is created.
