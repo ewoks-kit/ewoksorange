@@ -94,55 +94,31 @@ class ParameterForm(QtWidgets.QWidget):
     ):
         """Add one row to the form.
 
-        Each row contains:
-        - a label widget (left column)
-        - a value widget (centre column): type determined by *value_for_type*
-        - an optional select button (right column): opened when *select* is set
-        - an optional checkbox (far-right column): present when *checked* is set
-
-        Parameters
-        ----------
-        name:
-            Identifier of the row
-        value:
-            Initial value displayed in the widget. Defaults to MISSING_DATA.
-        value_for_type:
-            Determines the widget type:
-            - ``str`` → QLineEdit
-            - ``bool`` → QCheckBox
-            - ``numbers.Integral`` → QSpinBox
-            - ``numbers.Real`` → QDoubleSpinBox
-            - ``Sequence`` → QComboBox (items are the choices)
-        value_change_callback:
-            Called with no arguments whenever the user edits the value.
-            When provided, *readonly* defaults to False; otherwise True.
-        label:
-            Text shown in the label widget. Defaults to *name*.
-        readonly:
-            When True the value widget is not editable.
-            Default: True when no *value_change_callback*, False otherwise.
-        enabled:
-            When False all widgets in the row are greyed out. Default: True.
-        select:
-            Adds a ``"..."`` button that opens a dialog. See :class:`SelectMode`.
-            Only valid when *value_for_type* is a ``str``.
-        select_label:
-            Text shown on the select button. Default: ``"..."``.
-        checked:
-            When set, adds a checkbox in the far-right column initialised to
-            this value. Its meaning is application-defined.
-        checkbox_label:
-            Text shown next to the optional checkbox. Default: ``"checked"``.
-        serialize:
-            Converts the parameter value to a value the widget can display
-            (str, number, or bool). Identity by default.
-        deserialize:
-            Converts the widget's internal value back to a parameter value.
-            Identity by default. Should raise on invalid input so the form
-            can fall back to MISSING_DATA.
-        bool_label:
-            Text shown inside the QCheckBox when *value_for_type* is a bool.
-            Default: ``""``.
+        :param name: parameter name. The other methods use it to identify the row.
+        :param value: initial value of the parameter.
+        :param value_for_type: example value that selects the value widget. A `str`
+                               gives a line edit. A `bool` gives a checkbox. An
+                               integer gives a spin box. Another number gives a
+                               double spin box. A sequence gives a combo box with
+                               the items of the sequence as choices.
+        :param value_change_callback: called without arguments when the user
+                                      changes the value or the checkbox.
+        :param label: text of the label. Default: `name`.
+        :param readonly: the user cannot edit the value. Default: `True` without
+                         `value_change_callback`, `False` with it.
+        :param enabled: enable the value widget. Default: `True`.
+        :param select: add a button that opens a dialog to select the value. Only
+                       when `value_for_type` is a `str`. See `SelectMode`.
+        :param select_label: text of the select button.
+        :param checked: add a checkbox with this initial state. The application
+                        defines its meaning. Default: no checkbox.
+        :param checkbox_label: text of the checkbox.
+        :param serialize: converts the parameter value to a value for the widget
+                          (`str`, number or `bool`). Default: no conversion.
+        :param deserialize: converts the widget value to the parameter value.
+                            Raise an exception for an invalid value. The parameter
+                            value is then missing. Default: no conversion.
+        :param bool_label: text of the checkbox when `value_for_type` is a `bool`.
         """
         if not label:
             label = name
