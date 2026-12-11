@@ -39,9 +39,30 @@ def execute_graph(
     orange_canvas_handler: Optional[OrangeCanvasHandler] = None,
     timeout: Optional[float] = None,
 ) -> Optional[Dict]:
-    """`orange_canvas_handler` (only relevant when `no_gui=True`) reuses that
-    `OrangeCanvasHandler` instead of creating and closing a fresh one for this
-    call.
+    """Execute a workflow with Orange.
+
+    :param graph: the workflow, in any format that `load_graph` accepts.
+    :param inputs: input values of the workflow nodes. See
+                   `ewokscore.graph.graph_io.parse_inputs`.
+    :param load_options: options of `load_graph`.
+    :param varinfo: data persistence configuration of the task outputs.
+    :param execinfo: Ewoks event handling configuration.
+    :param task_options: extra options for all tasks.
+    :param outputs: task outputs to return. Requires `no_gui`. Default: return
+                    `None`.
+    :param merge_outputs: merge the outputs of all tasks in one dictionary. When
+                          `False`, the outputs are grouped per node id.
+    :param error_on_duplicates: raise an error when more than one widget exists
+                                for a task. When `False`, use the first widget.
+    :param tmpdir: directory for the temporary `.ows` file. Default: the current
+                   working directory.
+    :param no_gui: execute the workflow without the Orange canvas. When `False`,
+                   open the workflow in the Orange canvas.
+    :param orange_canvas_handler: canvas handler that executes the workflow with
+                                  `no_gui`. Default: a new handler, closed after
+                                  the execution.
+    :param timeout: maximum time in seconds to wait for the workflow to finish
+                    with `no_gui`. Default: no limit.
     """
     if outputs and not no_gui:
         raise ValueError(

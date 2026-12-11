@@ -143,12 +143,18 @@ class TaskController(ABC):
         on_started: Callable[[], None],
         on_progress: Optional[Callable[[float], None]] = None,
     ) -> None:
-        """Register `on_about_to_start` and `on_started` to be called once the
-        task is about to start and once it has started, and `on_progress` (if
-        any) for every progress value the task reports.
+        """Register callbacks for the events of the task. They are called later,
+        when the events occur.
 
-        Optional: only meaningful for controllers where these events are
-        reported through a channel separate from task completion.
+        Only for controllers that cannot get the events from the task directly, for
+        example when the task runs in another process.
+
+        :param on_about_to_start: called once when the task may start, before the
+                                  task is created.
+        :param on_started: called once after the task is created, before it
+                           executes.
+        :param on_progress: called with each progress value of the task, in
+                            percent.
         """
         raise NotImplementedError(f"{type(self).__name__} has no events watcher")
 
