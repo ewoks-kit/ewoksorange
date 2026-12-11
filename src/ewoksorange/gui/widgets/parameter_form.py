@@ -510,22 +510,25 @@ class ParameterForm(QtWidgets.QWidget):
     def get_parameter_readonly(self, name: str) -> Optional[bool]:
         w = self._get_value_widget(name)
         if w is not None:
-            if isinstance(w, QtWidgets.QCheckBox):
-                return w.isEnabled()
-            elif isinstance(w, QtWidgets.QComboBox):
-                return w.isEnabled()
-            else:
-                return w.isReadOnly()
+            if isinstance(w, (QtWidgets.QCheckBox, QtWidgets.QComboBox)):
+                return w.testAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
+            return w.isReadOnly()
 
     def set_parameter_readonly(self, name: str, value: bool) -> None:
         w = self._get_value_widget(name)
         if w is not None:
-            if isinstance(w, QtWidgets.QCheckBox):
-                return w.setEnabled(value)
-            elif isinstance(w, QtWidgets.QComboBox):
-                return w.setEnabled(value)
+            if isinstance(w, (QtWidgets.QCheckBox, QtWidgets.QComboBox)):
+                # Qt has no read-only check box or combo box. Ignore the mouse and
+                # the keyboard instead of disabling, which is `enabled`.
+                w.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents, value)
+                if value:
+                    w.setFocusPolicy(QtCore.Qt.NoFocus)
+                elif isinstance(w, QtWidgets.QComboBox):
+                    w.setFocusPolicy(QtCore.Qt.WheelFocus)
+                else:
+                    w.setFocusPolicy(QtCore.Qt.StrongFocus)
             else:
-                return w.setReadOnly(value)
+                w.setReadOnly(value)
 
     def get_parameter_enabled(self, name: str) -> Optional[bool]:
         w = self._get_value_widget(name)
