@@ -105,13 +105,10 @@ def process_qtapp_events() -> None:
     """Process all pending Qt events when a Qt event loop is running"""
     if _APP is None:
         return
-    if QtCore.QThread.currentThread().loopLevel():
-        _APP.processEvents(QtCore.QEventLoop.AllEvents)
-        return
-    # Outside an event loop, `processEvents` skips deferred deletions (`deleteLater`).
-    loop = QtCore.QEventLoop()
-    QtCore.QTimer.singleShot(0, loop.quit)
-    loop.exec()
+    _APP.processEvents(QtCore.QEventLoop.AllEvents)
+    if not QtCore.QThread.currentThread().loopLevel():
+        # Outside an event loop, `processEvents` skips deferred deletions (`deleteLater`).
+        _APP.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
 
 
 class QtEvent:
