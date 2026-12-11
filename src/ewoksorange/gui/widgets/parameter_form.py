@@ -94,6 +94,9 @@ class ParameterForm(QtWidgets.QWidget):
     ):
         """Add one row to the form.
 
+        A row has these columns, from left to right: the label, the value widget,
+        an optional select button and an optional checkbox.
+
         :param name: parameter name. The other methods use it to identify the row.
         :param value: initial value of the parameter.
         :param value_for_type: example value that selects the value widget. A `str`
