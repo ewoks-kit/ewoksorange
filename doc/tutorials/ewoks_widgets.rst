@@ -66,6 +66,24 @@ directly to :class:`~ewoksorange.gui.owwidgets.base.OWEwoksBaseWidget`
 Class arguments that are not provided are inherited, so a subclass can change one
 knob without repeating the others.
 
+Online widget documentation
+---------------------------
+
+Set :attr:`~ewoksorange.gui.owwidgets.base.OWEwoksBaseWidget.online_doc_url` on a
+widget class to provide its online documentation. Pressing F1 or choosing Help in
+the Orange widget menu opens the URL in the default browser.
+
+.. code-block:: python
+
+    class OWSumTask(
+        OWEwoksWidgetNoThread,
+        ewokstaskclass=SumTask,
+    ):
+        online_doc_url = "https://example.org/sum-task"
+
+The attribute defaults to ``None``. If the Orange help action is unavailable,
+the widget logs an error and continues initializing.
+
 
 .. _design qt main thread (OWEwoksWidgetNoThread):
 

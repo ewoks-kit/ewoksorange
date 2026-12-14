@@ -106,9 +106,6 @@ ewoks-canvas = "ewoksorange.gui.canvas.main:main"
 "Ewoks Demo" = "orangecontrib.ewoksdemo.tutorials"
 "Ewoks Test" = "orangecontrib.ewokstest.tutorials"
 
-[project.entry-points."orange.canvas.help"]
-"html-index" = "orangecontrib.ewoksdemo:WIDGET_HELP_PATH"
-
 [project.entry-points."oasys2.addons"]
 "ewoksdemo" = "orangecontrib.ewoksdemo"
 "ewoksnowidget" = "orangecontrib.ewoksnowidget"

@@ -18,6 +18,9 @@ from typing import Union
 
 import pebble
 from AnyQt import QtWidgets
+from AnyQt.QtCore import QUrl
+from AnyQt.QtGui import QAction
+from AnyQt.QtGui import QDesktopServices
 from ewokscore import TaskWithProgress
 from ewokscore import missing_data
 from ewokscore.variable import Variable
@@ -75,6 +78,9 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
     The defaults execute tasks one-at-a-time in a single background thread,
     queueing submissions that arrive while busy.
     """
+
+    online_doc_url: Optional[str] = None
+    """URL of this widget's online documentation."""
 
     _CONCURRENCY: Concurrency = Concurrency.THREAD
     """Task execution backend, provided by the `concurrency` class argument.
@@ -145,6 +151,17 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         :param kwargs: Keyword args forwarded to parent.
         """
         super().__init__(*args, **kwargs)
+        if self.online_doc_url:
+            help_action = self.findChild(QAction, "action-help")
+            if help_action is None:
+                # Online documentation is optional, so a missing action is not fatal.
+                _logger.error(
+                    "%s has an online_doc_url but no Orange help action",
+                    type(self).__name__,
+                )
+            else:
+                help_action.triggered.connect(self._open_online_doc)
+
         self.__dynamic_inputs = dict()
         self.__task_output_changed_callbacks: List[Callable[[], None]] = [
             self.task_output_changed
@@ -242,6 +259,12 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         layout.addWidget(execute)
         execute.released.connect(self.execute_ewoks_task_without_propagation)
         self._execute_button = execute
+
+    def _open_online_doc(self) -> None:
+        """Open this widget's online documentation in the default browser."""
+        url = self.online_doc_url
+        if url and not QDesktopServices.openUrl(QUrl(url)):
+            _logger.warning("Could not open online documentation URL %r", url)
 
     def _init_main_area(self):
         """
