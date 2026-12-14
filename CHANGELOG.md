@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Ewoks widgets can set `online_doc_url` to open their online documentation from Orange's F1/Help action.
+
 ## [6.0.0rc9] - 2026-12-02
 
 ### Added
