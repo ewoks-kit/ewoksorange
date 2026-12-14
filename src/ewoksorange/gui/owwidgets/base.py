@@ -2,7 +2,6 @@
 Base class for Ewoks-Orange widgets.
 """
 
-import functools
 import logging
 import multiprocessing
 import multiprocessing.context
@@ -15,7 +14,9 @@ from typing import List
 from typing import Mapping
 from typing import Optional
 from typing import Set
+from typing import Union
 
+import pebble
 from AnyQt import QtWidgets
 from ewokscore import TaskWithProgress
 from ewokscore import missing_data
@@ -133,6 +134,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
                 f"{cls.__name__} overrides 'task_output_changed' which is deprecated "
                 "since 6.0. Use the `task_executor` ``finished`` signal instead.",
                 DeprecationWarning,
+                stacklevel=2,
             )
 
     def __init__(self, *args, **kwargs):
@@ -175,14 +177,19 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
             self.__taskProgress.sigProgressChanged.connect(self._onProgressChanged)
 
         self.__executor.submitted.connect(self.__on_submitted)
+        self.__executor.aboutToStart.connect(self.__on_about_to_start)
         self.__executor.started.connect(self.__on_started)
         self.__executor.succeeded.connect(self.__on_succeeded)
         self.__executor.failed.connect(self.__on_failed)
+        self.__executor.finished.connect(self.__on_finished)
 
     @classmethod
-    def _create_pool_executor(cls) -> Optional[futures.Executor]:
+    def _create_pool_executor(
+        cls,
+    ) -> Optional[Union[futures.Executor, pebble.ProcessPool]]:
         """
-        Create the `concurrent.futures` executor that runs the Ewoks tasks.
+        Create the executor that runs the Ewoks tasks: a `concurrent.futures`
+        executor, or a `pebble.ProcessPool` to execute in subprocesses.
 
         Override to execute tasks in an executor that :class:`Concurrency` does
         not cover.
@@ -382,7 +389,6 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
             names -= set(self._ewoks_inputs_to_hide_from_orange)
         return names
 
-    @functools.lru_cache(maxsize=1)
     def _get_pydantic_model_default_values(self) -> dict:
         """
         Return default values defined in the task pydantic input model.
@@ -489,6 +495,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         warnings.warn(
             ".ows file node property 'default_inputs' has been converted to '_ewoks_default_inputs'. Please save the workflow to keep this change.",
             DeprecationWarning,
+            stacklevel=2,
         )
         self.update_default_inputs(**adict)
 
@@ -604,6 +611,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         warnings.warn(
             "`_receive_dynamic_input` is deprecated in favor of `set_dynamic_input`.",
             DeprecationWarning,
+            stacklevel=2,
         )
         self.set_dynamic_input(name, value)
 
@@ -643,6 +651,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
             "`execute_ewoks_task` (`future.result()`) or the `task_executor` ``succeeded`` "
             "signal instead.",
             DeprecationWarning,
+            stacklevel=2,
         )
         task_future = self._last_task_future
         if task_future is None or not task_future.succeeded():
@@ -672,6 +681,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
             "returned by `execute_ewoks_task` (`future.result()`) or the `task_executor` "
             "``succeeded`` signal instead.",
             DeprecationWarning,
+            stacklevel=2,
         )
         task_future = self._last_task_future
         if task_future is None or not task_future.succeeded():
@@ -702,6 +712,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
             "returned by `execute_ewoks_task` (`future.result()`) or the `task_executor` "
             "``succeeded`` signal instead.",
             DeprecationWarning,
+            stacklevel=2,
         )
         task_future = self._last_task_future
         if task_future is None or not task_future.succeeded():
@@ -735,6 +746,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
             warnings.warn(
                 "'succeeded' should be always provided from version 7.0.",
                 DeprecationWarning,
+                stacklevel=2,
             )
             succeeded = (
                 self._last_task_future is not None
@@ -807,6 +819,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
             "'task_output_changed_callbacks' is deprecated since 6.0. Use the "
             "`task_executor` ``finished`` signal instead.",
             DeprecationWarning,
+            stacklevel=2,
         )
         return self.__task_output_changed_callbacks
 
@@ -871,6 +884,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         warnings.warn(
             "'task_succeeded' is deprecated since 6.0. Use the `task_executor` ``succeeded`` signal instead (and propagated Future).",
             DeprecationWarning,
+            stacklevel=2,
         )
         if self._last_task_future is None:
             return None
@@ -889,6 +903,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         warnings.warn(
             "'task_done' is deprecated since 6.0. Use the `task_executor` ``finished`` signal instead (and propagated Future).",
             DeprecationWarning,
+            stacklevel=2,
         )
         if self._last_task_future is None:
             return None
@@ -907,6 +922,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         warnings.warn(
             "'task_exception' is deprecated since 6.0. Use the `task_executor` ``failed`` signal instead (and propagated Future).",
             DeprecationWarning,
+            stacklevel=2,
         )
         if self._last_task_future is None:
             return None
@@ -925,14 +941,15 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         return bool(self.__propagate_by_future)
 
     def cancel_running_task(self) -> None:
-        """Abort the currently running task."""
+        """Request the currently running task to stop."""
         warnings.warn(
-            "'cancel_running_task' is deprecated since 6.0. Please cancel the task by calling the "
-            " `cancel` method of the future provided during task submission.",
+            "'cancel_running_task' is deprecated since 6.0. Please stop the task by calling the "
+            " `request_stop` method of the future provided during task submission.",
             DeprecationWarning,
+            stacklevel=2,
         )
         if self.__current_task_future is not None:
-            self.__current_task_future.abort()
+            self.__current_task_future.request_stop()
 
     @property
     def post_task_exception(self) -> Optional[Exception]:
@@ -1043,14 +1060,21 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         """
         self.__propagate_by_future[task_future] = self.__propagate_next
 
+    def __on_about_to_start(self, task_future: TaskFuture) -> None:
+        """
+        Start the Orange progress bar before the task starts executing.
+
+        :param task_future: The future of the task about to start.
+        """
+        self.progressBarInit()
+
     def __on_started(self, task_future: TaskFuture) -> None:
         """
-        Start the Orange progress bar when the task starts executing.
+        Store the task currently executing.
 
         :param task_future: The future of the started task.
         """
         self.__current_task_future = task_future
-        self.progressBarInit()
 
     def __on_succeeded(self, task_future: TaskFuture) -> None:
         """
@@ -1091,3 +1115,11 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
             self.progressBarFinished()
             self.__propagate_by_future.pop(task_future, None)
             self._output_changed()
+
+    def __on_finished(self, task_future: TaskFuture) -> None:
+        """
+        Forget a task that ended without succeeding or failing (cancelled before it started).
+
+        :param task_future: The future of the finished task.
+        """
+        self.__propagate_by_future.pop(task_future, None)

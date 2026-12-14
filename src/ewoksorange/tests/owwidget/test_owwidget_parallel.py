@@ -10,7 +10,7 @@ from ...gui.owwidgets.meta import ow_build_opts
 from ...gui.owwidgets.threaded import OWEwoksWidgetOneThreadPerRun
 
 
-class Cancelled(Exception):
+class Stopped(Exception):
     def __init__(self, value, tm) -> None:
         self.value = value
         self.time = tm
@@ -22,32 +22,25 @@ class Parallel(
     input_names=["value", "sleep", "synchronize_run"],
     output_names=["value", "time"],
 ):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.__cancel_requested = False
-
     def run(self):
         # Wait for all parallel task to start
         self.inputs.synchronize_run.wait(timeout=10)
 
-        # Provide enough time to cancel the task
+        # Provide enough time to request the task to stop
         time.sleep(self.inputs.sleep)
 
         tm = time.perf_counter()
 
         # Return value as output or exception
-        if self.__cancel_requested:
-            try:
-                raise Cancelled(self.inputs.value, tm)
-            finally:
-                self.cancelled = True
+        if self.stop_requested:
+            raise Stopped(self.inputs.value, tm)
 
         self.outputs.time = tm
         self.outputs.value = self.inputs.value
 
-    def cancel(self):
-        # Interpretation #1: self.cancelled is the state not the request
-        self.__cancel_requested = True
+    def _on_stop_requested(self):
+        # Nothing to do: `run()` checks `self.stop_requested`.
+        pass
 
 
 class OWParallel(
@@ -62,39 +55,43 @@ def test_owwidget_parallel(ewoksorange_qtapp):
 
     sleep_seconds = 0.5
     values = [0, 1, 2, 3]
-    cancels = [False, True, False, False]
-    synchronize_run = Barrier(len(values))
+    stops = [False, True, False, False]
+    # The test joins the barrier to request the stop once all tasks run:
+    # a task that is requested to stop before it starts never starts.
+    synchronize_run = Barrier(len(values) + 1)
 
     # all jobs start when the last run method is called
     futures = []
-    for value, cancel in zip(values, cancels):
+    for value in values:
         widget.set_dynamic_input("value", value)
         widget.set_dynamic_input("sleep", sleep_seconds)
         widget.set_dynamic_input("synchronize_run", synchronize_run)
         futures.append(widget.execute_ewoks_task())
 
-    # cancel some jobs
-    for future, cancel in zip(futures, cancels):
-        if cancel:
-            _ = future.abort()
+    synchronize_run.wait(timeout=10)
+
+    # request some jobs to stop
+    for future, stop in zip(futures, stops):
+        if stop:
+            _ = future.request_stop()
 
     # check results
     times = []
-    for future, value, cancel in zip(futures, values, cancels):
-        if cancel:
+    for future, value, stop in zip(futures, values, stops):
+        if stop:
             with pytest.raises(TaskExecutionError) as exc_info:
                 _ = future.result(timeout=10)
 
-            assert future.aborted()
+            assert future.stop_requested()
 
-            assert isinstance(exc_info.value.__cause__, Cancelled)
+            assert isinstance(exc_info.value.__cause__, Stopped)
             assert exc_info.value.__cause__.value == value
 
             times.append(exc_info.value.__cause__.time)
         else:
             outputs = future.result(timeout=10)
 
-            assert not future.aborted()
+            assert not future.stop_requested()
 
             assert outputs["value"].value == value
             times.append(outputs["time"].value)

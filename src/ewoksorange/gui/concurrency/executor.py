@@ -8,7 +8,6 @@ import weakref
 from concurrent import futures
 from enum import Enum
 from enum import auto
-from queue import Queue
 from threading import Event
 from threading import Lock
 from threading import Thread
@@ -18,15 +17,18 @@ from typing import Dict
 from typing import List
 from typing import Optional
 from typing import Type
+from typing import Union
 
+import pebble
 from AnyQt.QtCore import QObject
+from AnyQt.QtCore import Qt
 from AnyQt.QtCore import Signal
 from ewokscore import TaskWithProgress
 from ewokscore.task import Task
 from ewokscore.variable import VariableContainer
 
 from . import _controllers
-from . import _progress
+from . import _messages
 from . import _runners
 from .future import TaskFuture
 
@@ -55,8 +57,8 @@ def create_pool_executor(
     concurrency: Concurrency,
     max_workers: Optional[int] = None,
     mp_context: Optional[multiprocessing.context.BaseContext] = None,
-) -> Optional[futures.Executor]:
-    """Create the `concurrent.futures` executor for a given concurrency.
+) -> Optional[Union[futures.Executor, pebble.ProcessPool]]:
+    """Create the pool executor for a given concurrency.
 
     :param concurrency: The execution backend.
     :param max_workers: Maximum number of workers, `None` for the pool default.
@@ -67,9 +69,10 @@ def create_pool_executor(
     if concurrency is Concurrency.SYNC:
         return None
     if concurrency is Concurrency.PROCESS:
-        return futures.ProcessPoolExecutor(
-            max_workers=max_workers, mp_context=mp_context
-        )
+        kwargs = {"context": mp_context or multiprocessing}
+        if max_workers is not None:
+            kwargs["max_workers"] = max_workers
+        return pebble.ProcessPool(**kwargs)
     if concurrency is Concurrency.THREAD:
         return futures.ThreadPoolExecutor(max_workers=max_workers)
     raise ValueError(f"Concurrency policy {concurrency} is not handled")
@@ -78,15 +81,18 @@ def create_pool_executor(
 class EwoksExecutor(QObject):
     """Qt-aware executor for ewoks tasks.
 
-    Wraps a `concurrent.futures.Executor` (thread, process or None) and emits Qt
-    signals on task lifecycle events. Returns TaskFuture objects that support
-    both native future cancellation (cancel()) and ewoks task abort (abort()).
-    Their result is the executed task's
+    Wraps a thread pool (`concurrent.futures.Executor`), a process pool (`pebble.ProcessPool`)
+    or None and emits Qt signals on task lifecycle events. Returns :class:`TaskFuture` objects
+    to cancel, stop, abort or kill the task. Their result is the executed task's
     :class:`~ewokscore.variable.VariableContainer` of output variables.
     """
 
     submitted = Signal(TaskFuture)
     """Emitted when a task is submitted."""
+
+    aboutToStart = Signal(TaskFuture)
+    """Emitted when a worker picks the task up, right before it is created and
+    executed. Not emitted for a task prevented from starting."""
 
     started = Signal(TaskFuture)
     """Emitted when a task starts executing."""
@@ -95,25 +101,40 @@ class EwoksExecutor(QObject):
     """Emitted when a task finishes successfully."""
 
     failed = Signal(TaskFuture)
-    """Emitted when a task raises an exception."""
+    """Emitted when a task raises an exception, also when a stop, abort or kill prevented
+    its start or a kill ended it."""
 
     ignored = Signal()
     """Emitted when a task submission is ignored due to the DROP_IF_BUSY policy."""
 
+    cancelled = Signal(TaskFuture)
+    """Emitted when :meth:`TaskFuture.cancel` prevented a queued task from starting."""
+
+    stopRequested = Signal(TaskFuture)
+    """Emitted when a task finishes after :meth:`TaskFuture.request_stop` prevented its start or reached it."""
+
     aborted = Signal(TaskFuture)
-    """Emitted when a task was aborted."""
+    """Emitted when a task finishes after :meth:`TaskFuture.abort` prevented its start or interrupted it."""
+
+    killed = Signal(TaskFuture)
+    """Emitted when a task finishes after :meth:`TaskFuture.kill` prevented its start or terminated it."""
 
     finished = Signal(TaskFuture)
-    """Emitted when a task finishes (success, failure, or abort)."""
+    """Emitted last, for every submitted task."""
+
+    _done = Signal(TaskFuture)
+    # Carries a done task to the thread of the executor, behind the events
+    # already queued for that thread.
 
     def __init__(
         self,
-        executor: Optional[futures.Executor],
+        executor: Optional[Union[futures.Executor, pebble.ProcessPool]],
         policy: SubmitPolicy = SubmitPolicy.ALWAYS,
         mp_context: Optional[multiprocessing.context.BaseContext] = None,
     ):
         """
         :param executor: Wrapped executor, `None` to execute in the calling thread.
+                         Use `pebble.ProcessPool` to execute in subprocesses.
         :param policy: What to do with submissions while the executor is busy.
         :param mp_context: Multiprocessing context used for the IPC manager. Provide
                            the context of `executor` so the manager process is created
@@ -121,13 +142,18 @@ class EwoksExecutor(QObject):
         """
         super().__init__()
 
+        if isinstance(executor, futures.ProcessPoolExecutor):
+            raise TypeError("Use 'pebble.ProcessPool' to execute in subprocesses")
+
         self._executor = executor
         self._policy = policy
         self._mp_context = mp_context
         self._running = 0
         self._lock = Lock()
 
-        self._as_process = isinstance(executor, futures.ProcessPoolExecutor)
+        self._as_process = isinstance(executor, pebble.ProcessPool)
+
+        self._done.connect(self._handle_done, Qt.ConnectionType.QueuedConnection)
 
         self._manager: Optional[multiprocessing.managers.SyncManager] = None
 
@@ -143,13 +169,18 @@ class EwoksExecutor(QObject):
 
             self._running += 1
 
-        if self._executor is None:
-            return self._submit_sync(task_class, task_kwargs)
+        try:
+            if self._executor is None:
+                return self._submit_sync(task_class, task_kwargs)
 
-        if self._as_process:
-            return self._submit_process(task_class, task_kwargs)
+            if self._as_process:
+                return self._submit_process(task_class, task_kwargs)
 
-        return self._submit_thread(task_class, task_kwargs)
+            return self._submit_thread(task_class, task_kwargs)
+        except BaseException:
+            with self._lock:
+                self._running -= 1
+            raise
 
     def _submit_sync(
         self, task_class: Type[Task], task_kwargs: Dict[str, Any]
@@ -157,11 +188,12 @@ class EwoksExecutor(QObject):
         controller = _controllers.SyncTaskController()
         self_ref = weakref.ref(self)
         holder: List[Optional[TaskFuture]] = [None]
-        task_kwargs = self._handle_progess_arg(task_class, task_kwargs)
+        task_kwargs = self._handle_progress_arg(task_class, task_kwargs)
         runner = _runners.SyncTaskRunner(
             task_class,
             task_kwargs,
             controller,
+            on_about_to_start=lambda: _emit_about_to_start(self_ref, holder),
             on_started=lambda: _emit_started(self_ref, holder),
         )
 
@@ -182,12 +214,13 @@ class EwoksExecutor(QObject):
         ready_event = Event()
         self_ref = weakref.ref(self)
         holder: List[Optional[TaskFuture]] = [None]
-        task_kwargs = self._handle_progess_arg(task_class, task_kwargs)
+        task_kwargs = self._handle_progress_arg(task_class, task_kwargs)
         runner = _runners.ThreadTaskRunner(
             task_class,
             task_kwargs,
             controller,
             ready_event,
+            on_about_to_start=lambda: _emit_about_to_start(self_ref, holder),
             on_started=lambda: _emit_started(self_ref, holder),
         )
 
@@ -202,68 +235,69 @@ class EwoksExecutor(QObject):
     ) -> TaskFuture:
         manager = self._get_manager()
 
-        ready_event = manager.Event()
-        started_queue = manager.Queue()
-        progress_queue = manager.Queue()
-        abort_event = manager.Event()
-        aborted_event = manager.Event()
+        to_controller_queue = manager.Queue()
+        to_runner_queue = manager.Queue()
 
         controller = _controllers.ProcessTaskController(
-            abort_event, aborted_event, started_queue, progress_queue
+            to_controller_queue, to_runner_queue
         )
 
-        task_kwargs = self._handle_progess_arg(
-            task_class, task_kwargs, controller, progress_queue
-        )
+        # The caller's progress object is usually unpicklable (QObject), so
+        # it's replaced by a queue-backed stand-in relaying values back to it.
+        progress = self._pop_progress_arg(task_class, task_kwargs)
+        on_progress: Optional[Callable[[float], None]] = None
+        if progress is not None:
+            task_kwargs["progress"] = _messages.QueueProgress(to_controller_queue)
+
+            def on_progress(value: float) -> None:
+                progress.progress = value
 
         runner = _runners.ProcessTaskRunner(
-            task_class,
-            task_kwargs,
-            ready_event,
-            started_queue,
-            abort_event,
-            aborted_event,
+            task_class, task_kwargs, to_controller_queue, to_runner_queue
         )
 
         self_ref = weakref.ref(self)
         holder: List[Optional[TaskFuture]] = [None]
-        controller.watch_started(lambda: _emit_started(self_ref, holder))
 
-        raw_future = self._executor.submit(runner)
+        raw_future = self._executor.submit(runner, None)
+
+        def watch() -> None:
+            # Only after the submission (a failing 'submit' is never watched) and
+            # after "submitted" (the runner cannot start before the relay allows it).
+            controller.watch(
+                on_about_to_start=lambda: _emit_about_to_start(self_ref, holder),
+                on_started=lambda: _emit_started(self_ref, holder),
+                on_progress=on_progress,
+            )
 
         return self._finalize_submission(
-            raw_future, controller, holder, self_ref, after_submitted=ready_event.set
+            raw_future, controller, holder, self_ref, after_submitted=watch
         )
 
-    def _handle_progess_arg(
-        self,
-        task_class: Type[Task],
-        task_kwargs: Dict[str, Any],
-        controller: Optional[_controllers.ProcessTaskController] = None,
-        progress_queue: Optional[Queue] = None,
+    def _handle_progress_arg(
+        self, task_class: Type[Task], task_kwargs: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """Prepare the `progress` task argument for `task_class`.
-
-        Dropped outright if `task_class` does not support progress reporting.
-
-        For a process backend, the caller's progress object is usually
-        unpicklable (QObject), so it's replaced by a queue-backed
-        stand-in relaying values back to it.
+        """Prepare the `progress` task argument for `task_class`, for backends
+        where the task can update the caller's progress object directly.
 
         :return: The task arguments to submit.
         """
-        progress = task_kwargs.pop("progress", None)
-
-        if progress is None or not issubclass(task_class, TaskWithProgress):
-            return task_kwargs
-
-        if controller is None or progress_queue is None:
+        progress = self._pop_progress_arg(task_class, task_kwargs)
+        if progress is not None:
             task_kwargs["progress"] = progress
-            return task_kwargs
-
-        task_kwargs["progress"] = _progress.QueueProgress(progress_queue)
-        controller.watch_progress(lambda value: setattr(progress, "progress", value))
         return task_kwargs
+
+    @staticmethod
+    def _pop_progress_arg(task_class: Type[Task], task_kwargs: Dict[str, Any]) -> Any:
+        """Remove the `progress` task argument from `task_kwargs`.
+
+        :return: The progress object, or `None` if there is none or
+            `task_class` does not support progress reporting (so it's dropped).
+        """
+        progress = task_kwargs.pop("progress", None)
+        if progress is None or not issubclass(task_class, TaskWithProgress):
+            return None
+        return progress
 
     def _finalize_submission(
         self,
@@ -279,10 +313,21 @@ class EwoksExecutor(QObject):
 
         self.submitted.emit(task_future)
 
-        after_submitted()
+        try:
+            after_submitted()
+        except BaseException:
+            # Otherwise a process runner waits forever for the start decision.
+            controller.cancel(raw_future)
+            raw_future.cancel()
+            # Without a done callback: `submit_task` releases the executor.
+            self._handle_done(task_future)
+            raise
 
+        defer_completion = self._executor is not None
         raw_future.add_done_callback(
-            lambda f: _done_callback(self_ref, f, task_future, controller)
+            lambda f: _done_callback(
+                self_ref, f, task_future, controller, defer_completion
+            )
         )
 
         return task_future
@@ -295,46 +340,34 @@ class EwoksExecutor(QObject):
 
             return self._manager
 
-    def _handle_done(
-        self,
-        raw_future: futures.Future[VariableContainer],
-        task_future: TaskFuture,
-        controller: _controllers.TaskController,
-    ) -> None:
-        with self._lock:
-            self._running -= 1
-
-        # Before emitting anything: this delivers the progress values still in
-        # flight, so receivers of "succeeded"/"failed" cannot observe progress
-        # arriving after they considered the task finished.
-        controller.stop_progress()
-
-        if raw_future.cancelled():
+    def _handle_done(self, task_future: TaskFuture) -> None:
+        if task_future.cancelled():
+            self.cancelled.emit(task_future)
+            self.finished.emit(task_future)
             return
 
-        # The task necessarily started before the raw future could finish, but
-        # "started" and "finished" travel through independent channels for the
-        # process backend, so wait for "started" to keep signal order sane.
-        controller.wait_started(timeout=5.0)
-
+        if task_future.stop_requested():
+            self.stopRequested.emit(task_future)
         if task_future.aborted():
             self.aborted.emit(task_future)
+        if task_future.killed():
+            self.killed.emit(task_future)
 
-        try:
-            raw_future.result()
-        except Exception:
-            self.failed.emit(task_future)
-        else:
+        if task_future.exception() is None:
             self.succeeded.emit(task_future)
-        finally:
-            self.finished.emit(task_future)
+        else:
+            self.failed.emit(task_future)
+        self.finished.emit(task_future)
 
     def shutdown(self, wait: bool = False) -> None:
         executor, self._executor = self._executor, None
         manager, self._manager = self._manager, None
 
         def _shutdown() -> None:
-            if executor is not None:
+            if isinstance(executor, pebble.ProcessPool):
+                executor.close()
+                executor.join()
+            elif executor is not None:
                 executor.shutdown(wait=True)
             if manager is not None:
                 manager.shutdown()
@@ -344,8 +377,8 @@ class EwoksExecutor(QObject):
             return
 
         # Wait off-thread rather than `executor.shutdown(wait=False)`: on
-        # Python < 3.9, garbage-collecting a `ProcessPoolExecutor` mid-shutdown
-        # can orphan a worker process, hanging the interpreter at exit.
+        # Python < 3.9, garbage-collecting a pool mid-shutdown can orphan a
+        # worker process, hanging the interpreter at exit.
         Thread(target=_shutdown, name="EwoksExecutorShutdown").start()
 
 
@@ -354,10 +387,37 @@ def _done_callback(
     raw_future: futures.Future[VariableContainer],
     task_future: TaskFuture,
     controller: _controllers.TaskController,
+    defer_completion: bool,
+) -> None:
+    # Before emitting anything: this queues the events still in flight
+    # (process backend) for the thread of the executor. Done even if the
+    # executor is gone, so the relay never outlives the task.
+    controller.stop_watching()
+
+    executor = executor_ref()
+    if executor is None:
+        return
+
+    with executor._lock:
+        executor._running -= 1
+
+    if defer_completion:
+        # The other signals of the task are queued for the thread of the
+        # executor, also when this callback runs in that thread (a kill, or a
+        # task that finished before the callback was added). The completion
+        # signals must not overtake them.
+        executor._done.emit(task_future)
+    else:
+        executor._handle_done(task_future)
+
+
+def _emit_about_to_start(
+    executor_ref: weakref.ReferenceType[EwoksExecutor],
+    holder: List[Optional[TaskFuture]],
 ) -> None:
     executor = executor_ref()
-    if executor is not None:
-        executor._handle_done(raw_future, task_future, controller)
+    if executor is not None and holder and holder[0] is not None:
+        executor.aboutToStart.emit(holder[0])
 
 
 def _emit_started(
@@ -374,7 +434,7 @@ def _sync_submit(
     raw_future: futures.Future[VariableContainer],
 ) -> None:
     """Run `fn` and store its outcome in `raw_future`."""
-    # `ThreadPoolExecutor`/`ProcessPoolExecutor` already do this internally
+    # `ThreadPoolExecutor`/`pebble.ProcessPool` already do this internally
     # (via `set_running_or_notify_cancel()`) before invoking a submitted
     # callable, honoring a `cancel()` that raced with the start of execution
     # instead of silently overwriting it. The sync case has no real

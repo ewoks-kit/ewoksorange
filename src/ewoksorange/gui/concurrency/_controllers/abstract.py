@@ -1,56 +1,161 @@
 from abc import ABC
 from abc import abstractmethod
+from concurrent.futures import Future
+from enum import Enum
+from enum import auto
+from threading import Lock
 from typing import Callable
 from typing import Optional
 
 
-class TaskController(ABC):
-    """Interface for controlling a running ewoks task.
+class StartDenial(Enum):
+    """Why a task is not allowed to start."""
 
-    The task (instance) is expected to be executed at most once.
+    CANCELLED = auto()
+    STOPPED = auto()
+    ABORTED = auto()
+    KILLED = auto()
+
+
+class StartGate:
+    """Decides once whether a task may start.
+
+    The side executing the task calls `open` right before creating it, the side
+    controlling it calls `deny`. Whichever takes the lock first decides.
     """
 
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._started = False
+        self._denial: Optional[StartDenial] = None
+
+    @property
+    def started(self) -> bool:
+        return self._started
+
+    @property
+    def denial(self) -> Optional[StartDenial]:
+        return self._denial
+
+    def deny(self, denial: StartDenial) -> bool:
+        """Prevent the task from starting. Called by the side controlling the task.
+
+        Returns False when the task already started or was denied before.
+        """
+        with self._lock:
+            if self._started or self._denial is not None:
+                return False
+            self._denial = denial
+            return True
+
+    def open(self) -> Optional[StartDenial]:
+        """Let the task start unless it was denied. Called by the side executing
+        the task, right before creating it.
+
+        Returns the denial, or `None` when the task may start.
+        """
+        with self._lock:
+            self._started = self._denial is None
+            return self._denial
+
+
+class TaskController(ABC):
+    """Interface for controlling an ewoks task.
+
+    The task (instance) is expected to be executed at most once. Only the first
+    of cancel, stop, abort and kill that reaches a task before it starts has an
+    effect: the task never starts.
+    """
+
+    def __init__(self) -> None:
+        self._gate = StartGate()
+        self._stop_sent = False
+
+    def request_stop(self) -> bool:
+        """Request the task to stop, or prevent it from starting.
+
+        Returns True if the stop request prevented the start or reached the task.
+        """
+        if self._gate.deny(StartDenial.STOPPED):
+            return True
+        if not self._gate.started:
+            # Denied before, e.g. cancelled.
+            return False
+        self._stop_sent = True
+        self._send_stop_request()
+        return True
+
     @abstractmethod
+    def _send_stop_request(self) -> None:
+        """Request the running task to stop."""
+        raise NotImplementedError
+
+    def started(self) -> bool:
+        """Return True if the task was allowed to start."""
+        return self._gate.started
+
+    def stop_requested(self) -> bool:
+        """Return True if the stop request prevented the start or reached the task."""
+        # Stopped before starting: the gate holds the denial, nothing was sent.
+        # Stopped while running: the stop request was sent to the task.
+        return self._gate.denial is StartDenial.STOPPED or self._stop_sent
+
     def abort(self) -> bool:
-        """Request task abortion.
+        """Request to interrupt the task, or prevent it from starting.
 
-        Returns True if the abort request reached the task.
+        Not supported by default.
+
+        Returns True if the abort request prevented the start or was sent.
         """
-        raise NotImplementedError
+        return False
 
-    @abstractmethod
-    def aborted(self) -> bool:
-        """Return True if the task was actually aborted."""
-        raise NotImplementedError
+    def aborted(self, future: Future) -> bool:
+        """Return True if an abort request prevented the start or interrupted the task."""
+        return False
 
-    def watch_started(self, on_started: Callable[[], None]) -> None:
-        """Register `on_started` to be called once the task has started.
+    def cancel(self, future: Future) -> bool:
+        """Prevent execution if the task has not started.
 
-        Optional: only meaningful for controllers where "started" is reported
-        through a channel separate from task completion.
+        Returns True if the task will not be executed.
         """
-        raise NotImplementedError(f"{type(self).__name__} has no started watcher")
+        return not future.done() and self._gate.deny(StartDenial.CANCELLED)
 
-    def wait_started(self, timeout: Optional[float] = None) -> None:
-        """Block until a pending `on_started` call (registered via
-        `watch_started`) has been handled.
+    def cancelled(self, future: Future) -> bool:
+        """Return True if the task was cancelled before it started."""
+        return self._gate.denial is StartDenial.CANCELLED
 
-        No-op by default, since most controllers report "started" and
-        completion through the same channel, in order.
+    def kill(self, future: Future) -> bool:
+        """Kill the task running with `future`, or prevent it from starting.
+
+        Not supported by default.
+
+        Returns True if the task is killed or prevented from starting.
         """
+        return False
 
-    def watch_progress(self, on_progress: Callable[[int], None]) -> None:
-        """Register `on_progress` to be called for every progress value the
-        task reports.
+    def killed(self) -> bool:
+        """Return True if the task was killed or prevented from starting by a kill request."""
+        return False
 
-        Optional: only meaningful for controllers where the task cannot update
-        the caller's progress object directly.
+    def watch(
+        self,
+        on_about_to_start: Callable[[], None],
+        on_started: Callable[[], None],
+        on_progress: Optional[Callable[[float], None]] = None,
+    ) -> None:
+        """Register `on_about_to_start` and `on_started` to be called once the
+        task is about to start and once it has started, and `on_progress` (if
+        any) for every progress value the task reports.
+
+        Optional: only meaningful for controllers where these events are
+        reported through a channel separate from task completion.
         """
-        raise NotImplementedError(f"{type(self).__name__} has no progress watcher")
+        raise NotImplementedError(f"{type(self).__name__} has no events watcher")
 
-    def stop_progress(self) -> None:
-        """Stop watching progress, after delivering everything received so far.
+    def stop_watching(self) -> None:
+        """Stop watching, after delivering every event received so far.
 
-        No-op by default, since most controllers let the task update the
-        caller's progress object directly.
+        No-op by default, since most controllers let the task report its
+        events directly.
         """
+        return None
