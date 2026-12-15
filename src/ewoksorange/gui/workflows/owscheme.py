@@ -1,4 +1,5 @@
 import importlib.metadata
+import io
 import json
 import logging
 import os
@@ -711,6 +712,9 @@ _original_scheme_to_etree = readwrite.scheme_to_etree
 _original_scheme_to_etree_2_0 = (
     readwrite.scheme_to_etree_2_0 if _HAS_SCHEME_TO_ETREE_2_0 else None
 )
+_original_safe_scheme_to_ows_stream = (
+    readwrite.safe_scheme_to_ows_stream if _HAS_SCHEME_TO_ETREE_2_0 else None
+)
 _original_scheme_load = {module: module.scheme_load for module in _READWRITE_MODULES}
 
 
@@ -765,16 +769,48 @@ def _make_patched_scheme_to_etree(original: Callable) -> Callable:
     return _patched_scheme_to_etree
 
 
+def _make_patched_safe_scheme_to_ows_stream(original: Callable) -> Callable:
+    """Wrap `safe_scheme_to_ows_stream` so that `_EWOKS_GRAPH_ATTRS_TAG` is
+    re-attached when saving a safe copy.
+    """
+
+    def _patched_safe_scheme_to_ows_stream(
+        scheme, stream, warning_handler=None, pretty=False
+    ):
+        ewoks_attrs = scheme.get_runtime_env(_EWOKS_GRAPH_ATTRS_TAG)
+        if ewoks_attrs is None:
+            original(
+                scheme, stream, warning_handler=warning_handler, pretty=pretty
+            )
+            return
+        buffer = io.BytesIO()
+        original(scheme, buffer, warning_handler=warning_handler, pretty=pretty)
+        buffer.seek(0)
+        tree = xml_parse(buffer)
+        root = tree.getroot()
+        elem = ElementTree.SubElement(root, _EWOKS_GRAPH_ATTRS_TAG)
+        elem.text = json.dumps(ewoks_attrs)
+        if pretty:
+            readwrite.indent(root, 0)
+        tree.write(stream, encoding="utf-8", xml_declaration=True)
+
+    return _patched_safe_scheme_to_ows_stream
+
+
 _patched_scheme_to_etree_2_0 = _make_patched_scheme_to_etree(
     _original_scheme_to_etree_2_0
 )
 _patched_scheme_to_etree = _make_patched_scheme_to_etree(_scheme_to_etree)
+_patched_safe_scheme_to_ows_stream = _make_patched_safe_scheme_to_ows_stream(
+    _original_safe_scheme_to_ows_stream
+)
 
 
 def patch_scheme_to_etree():
     readwrite.scheme_to_etree = _patched_scheme_to_etree
     if _HAS_SCHEME_TO_ETREE_2_0:
         readwrite.scheme_to_etree_2_0 = _patched_scheme_to_etree_2_0
+        readwrite.safe_scheme_to_ows_stream = _patched_safe_scheme_to_ows_stream
 
 
 def patch_scheme_load():
