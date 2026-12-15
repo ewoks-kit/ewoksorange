@@ -40,6 +40,16 @@ the first design (the simplest one) is the best. Other designs allow more flexib
      - Depends
      - Depends
 
+Task errors
+-----------
+
+When a task fails, the widget shows the exception message in its status bar.
+The canvas marks the node with an error icon.
+A successful run clears the task error.
+A missing required input or a killed task also clears the task error.
+Widgets that already show the same exception can remove their own task error message.
+
+
 .. _design configuration:
 
 Configure the base widget
