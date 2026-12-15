@@ -720,16 +720,30 @@ def _make_patched_scheme_load(original_scheme_load: Callable) -> Callable:
     return _patched_scheme_load
 
 
-def _patched_scheme_to_etree(scheme, *args, **kwargs):
-    """Counterpart of `_patched_scheme_load`: re-attach the ewoks graph attrs
-    (if any were stashed in the scheme's runtime environment)
+def _scheme_to_etree(scheme, data_format="literal", pickle_fallback=False):
+    """Serialize a scheme to an ElementTree."""
+    return _original_scheme_to_etree(
+        scheme, data_format=data_format, pickle_fallback=pickle_fallback
+    )
+
+
+def _make_patched_scheme_to_etree(original: Callable) -> Callable:
+    """Wrap a `scheme_to_etree*` implementation so that `_EWOKS_GRAPH_ATTRS_TAG`
+    is re-attached after serialization.
     """
-    tree = _original_scheme_to_etree(scheme, *args, **kwargs)
-    ewoks_attrs = scheme.get_runtime_env(_EWOKS_GRAPH_ATTRS_TAG)
-    if ewoks_attrs is not None:
-        elem = ElementTree.SubElement(tree.getroot(), _EWOKS_GRAPH_ATTRS_TAG)
-        elem.text = json.dumps(ewoks_attrs)
-    return tree
+
+    def _patched_scheme_to_etree(scheme, *args, **kwargs):
+        tree = original(scheme, *args, **kwargs)
+        ewoks_attrs = scheme.get_runtime_env(_EWOKS_GRAPH_ATTRS_TAG)
+        if ewoks_attrs is not None:
+            elem = ElementTree.SubElement(tree.getroot(), _EWOKS_GRAPH_ATTRS_TAG)
+            elem.text = json.dumps(ewoks_attrs)
+        return tree
+
+    return _patched_scheme_to_etree
+
+
+_patched_scheme_to_etree = _make_patched_scheme_to_etree(_scheme_to_etree)
 
 
 def patch_scheme_to_etree():
