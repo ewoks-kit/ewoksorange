@@ -651,7 +651,7 @@ def write_ows(scheme: OwsSchemeWrapper, destination: Union[str, IO]):
     root = tree.getroot()
     if not _HAS_SCHEME_TO_ETREE_2_0:
         for node in root.find("nodes"):
-            node.attrib.pop("scheme_node_type", None)
+            del node.attrib["scheme_node_type"]
     ewoks_attrs = scheme.ewoks_graph_attrs
     if ewoks_attrs is not None:
         elem = ElementTree.SubElement(root, _EWOKS_GRAPH_ATTRS_TAG)
