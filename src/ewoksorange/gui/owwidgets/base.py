@@ -179,8 +179,8 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         self.__executor.submitted.connect(self.__on_submitted)
         self.__executor.aboutToStart.connect(self.__on_about_to_start)
         self.__executor.started.connect(self.__on_started)
-        self.__executor.succeeded.connect(self.__on_succeeded)
-        self.__executor.failed.connect(self.__on_failed)
+        self.__executor.succeeded.connect(self.__on_completed)
+        self.__executor.failed.connect(self.__on_completed)
         self.__executor.finished.connect(self.__on_finished)
 
     @classmethod
@@ -1076,12 +1076,8 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         """
         self.__current_task_future = task_future
 
-    def __on_succeeded(self, task_future: TaskFuture) -> None:
-        """
-        Store the outputs of a successful task and propagate them downstream.
-
-        :param task_future: The future of the successful task.
-        """
+    def __on_completed(self, task_future: TaskFuture) -> None:
+        """Store the task result and propagate it if requested."""
         propagate = self.__propagate_by_future.get(task_future, False)
         self._last_task_future = task_future
         # `propagate_downstream` must run before `progressBarFinished`: the
@@ -1093,24 +1089,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         # for the same reason, so the future is only popped last.
         try:
             if propagate:
-                self.propagate_downstream(succeeded=True)
-        finally:
-            self.progressBarFinished()
-            self.__propagate_by_future.pop(task_future, None)
-            self._output_changed()
-
-    def __on_failed(self, task_future: TaskFuture) -> None:
-        """
-        Store the exception of a failed task and invalidate downstream nodes.
-
-        :param task_future: The future of the failed task.
-        """
-        propagate = self.__propagate_by_future.get(task_future, False)
-        self._last_task_future = task_future
-        # See ordering note in `__on_succeeded`.
-        try:
-            if propagate:
-                self.propagate_downstream(succeeded=False)
+                self.propagate_downstream(succeeded=task_future.succeeded())
         finally:
             self.progressBarFinished()
             self.__propagate_by_future.pop(task_future, None)
