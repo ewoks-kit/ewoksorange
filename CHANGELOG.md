@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Pin `chardet<7` only on Python<3.11 (Orange3>=3.41.0 supports chardet>=7 but requires Python>=3.11).
+
 ## [6.0.0rc9] - 2026-12-02
 
 ### Added
