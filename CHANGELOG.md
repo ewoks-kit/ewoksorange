@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [6.0.0rc9] - 2026-12-02
+## [6.0.0rc10] - 2026-12-15
 
 ### Added
 
@@ -411,8 +411,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On-the-fly Orange add-on registration.
 - Add-on setup tools.
 
-[unreleased]: https://github.com/ewoks-kit/ewoksorange/compare/v6.0.0rc9...HEAD
-[6.0.0rc9]: https://github.com/ewoks-kit/ewoksorange/compare/v5.0.1...v6.0.0rc9
+[unreleased]: https://github.com/ewoks-kit/ewoksorange/compare/v6.0.0rc10...HEAD
+[6.0.0rc10]: https://github.com/ewoks-kit/ewoksorange/compare/v5.0.1...v6.0.0rc10
 [5.0.1]: https://github.com/ewoks-kit/ewoksorange/compare/v5.0.0...v5.0.1
 [5.0.0]: https://github.com/ewoks-kit/ewoksorange/compare/v4.1.0...v5.0.0
 [4.1.0]: https://github.com/ewoks-kit/ewoksorange/compare/v4.0.0...v4.1.0
