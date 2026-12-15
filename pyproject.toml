@@ -59,7 +59,9 @@ doc = [
 orange = [
     "bottleneck<1.4.1; python_version<'3.9'",
     "Orange3>=3.36.0",
-    "chardet<7",  # for Orange3<=3.40.0
+    # Orange3<=3.40.0 breaks with chardet>=7; Orange3>=3.41.0 (the only one that
+    # supports chardet>=7) requires Python>=3.11, so on older Pythons we must pin.
+    "chardet<7; python_version<'3.11'",
 ]
 oasys2 = [
     "oasys2 >=0.0.55",
