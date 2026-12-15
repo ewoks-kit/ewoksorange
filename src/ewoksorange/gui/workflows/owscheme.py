@@ -753,10 +753,15 @@ def _scheme_to_etree(scheme, data_format="literal", pickle_fallback=False):
     )
 
 
-def _make_patched_scheme_to_etree(original: Callable) -> Callable:
+def _make_patched_scheme_to_etree(
+    original: Optional[Callable],
+) -> Optional[Callable]:
     """Wrap a `scheme_to_etree*` implementation so that `_EWOKS_GRAPH_ATTRS_TAG`
     is re-attached after serialization.
     """
+
+    if original is None:
+        return None
 
     def _patched_scheme_to_etree(scheme, *args, **kwargs):
         tree = original(scheme, *args, **kwargs)
@@ -769,19 +774,22 @@ def _make_patched_scheme_to_etree(original: Callable) -> Callable:
     return _patched_scheme_to_etree
 
 
-def _make_patched_safe_scheme_to_ows_stream(original: Callable) -> Callable:
+def _make_patched_safe_scheme_to_ows_stream(
+    original: Optional[Callable],
+) -> Optional[Callable]:
     """Wrap `safe_scheme_to_ows_stream` so that `_EWOKS_GRAPH_ATTRS_TAG` is
     re-attached when saving a safe copy.
     """
+
+    if original is None:
+        return None
 
     def _patched_safe_scheme_to_ows_stream(
         scheme, stream, warning_handler=None, pretty=False
     ):
         ewoks_attrs = scheme.get_runtime_env(_EWOKS_GRAPH_ATTRS_TAG)
         if ewoks_attrs is None:
-            original(
-                scheme, stream, warning_handler=warning_handler, pretty=pretty
-            )
+            original(scheme, stream, warning_handler=warning_handler, pretty=pretty)
             return
         buffer = io.BytesIO()
         original(scheme, buffer, warning_handler=warning_handler, pretty=pretty)
