@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `ParameterForm`: a read-only check box or combo box cannot be edited and stays enabled.
+
 ## [6.0.0rc9] - 2026-12-02
 
 ### Added
