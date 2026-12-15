@@ -1,10 +1,12 @@
 import importlib.metadata
+import io
 import json
 
 import pytest
 from defusedxml.ElementTree import parse as xml_parse
 from ewokscore import load_graph
 from ewokscore.graph.schema import LATEST_VERSION
+from orangecanvas.scheme import readwrite
 
 from ewoksorange.gui.canvas import menu
 from ewoksorange.gui.canvas.handler import OrangeCanvasHandler
@@ -142,6 +144,34 @@ def test_canvas_save(orange_canvas_handler, tmp_path, opened: str) -> None:
     assert graph_attrs["schema_version"] == str(LATEST_VERSION)
     if opened != "new":
         assert graph_attrs["input_schema"] == _INPUT_SCHEMA
+
+
+@pytest.mark.parametrize(
+    "writer",
+    [
+        "scheme_to_ows_stream",
+        pytest.param(
+            "safe_scheme_to_ows_stream",
+            marks=pytest.mark.skipif(
+                not owscheme._SERIALIZE_WITH_INTERM,
+                reason="requires orange-canvas-core>=0.2.11",
+            ),
+        ),
+    ],
+)
+def test_canvas_serialize_graph_attrs(orange_canvas_handler, writer: str) -> None:
+    """All `orangecanvas` writers save the ewoks graph attributes exactly once."""
+    orange_canvas_handler.load_graph(_GRAPH)
+    scheme = orange_canvas_handler.scheme
+    stream = io.BytesIO()
+    getattr(readwrite, writer)(scheme, stream)
+    stream.seek(0)
+
+    elems = xml_parse(stream).getroot().findall(owscheme._EWOKS_GRAPH_ATTRS_TAG)
+    assert len(elems) == 1
+    assert json.loads(elems[0].text) == scheme.get_runtime_env(
+        owscheme._EWOKS_GRAPH_ATTRS_TAG
+    )
 
 
 def test_canvas_export(orange_canvas_handler, tmp_path) -> None:

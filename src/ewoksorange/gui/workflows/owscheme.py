@@ -1,3 +1,4 @@
+import importlib.metadata
 import json
 import logging
 import os
@@ -30,6 +31,7 @@ from ewoksutils.import_utils import qualname
 from orangecanvas.scheme import Scheme
 from orangecanvas.scheme import annotations
 from orangecanvas.scheme import readwrite
+from packaging.version import Version
 
 from ... import pkg_meta
 from ...orange_version import ORANGE_VERSION
@@ -53,6 +55,12 @@ else:
 ReadSchemeType = readwrite._scheme
 _original_parse_ows_stream = readwrite.parse_ows_stream
 logger = logging.getLogger(__name__)
+
+# https://github.com/biolab/orange-canvas-core/pull/127
+# https://github.com/biolab/orange-canvas-core/pull/354
+_SERIALIZE_WITH_INTERM = Version(
+    importlib.metadata.version("orange-canvas-core")
+) >= Version("0.2.11")
 
 #: Modules that expose the `orangecanvas.scheme.readwrite` API to be patched.
 _READWRITE_MODULES = [readwrite]
@@ -644,8 +652,9 @@ def write_ows(scheme: OwsSchemeWrapper, destination: Union[str, IO]):
         scheme, data_format="literal", pickle_fallback=True
     )
     root = tree.getroot()
-    for node in root.find("nodes"):
-        del node.attrib["scheme_node_type"]
+    if not _SERIALIZE_WITH_INTERM:
+        for node in root.find("nodes"):
+            del node.attrib["scheme_node_type"]
     ewoks_attrs = scheme.ewoks_graph_attrs
     if ewoks_attrs is not None:
         elem = ElementTree.SubElement(root, _EWOKS_GRAPH_ATTRS_TAG)
@@ -701,7 +710,6 @@ def patch_parse_ows_stream():
         module.parse_ows_stream = _patched_parse_ows_stream
 
 
-_original_scheme_to_etree = readwrite.scheme_to_etree
 _original_scheme_load = {module: module.scheme_load for module in _READWRITE_MODULES}
 
 
@@ -720,20 +728,64 @@ def _make_patched_scheme_load(original_scheme_load: Callable) -> Callable:
     return _patched_scheme_load
 
 
-def _patched_scheme_to_etree(scheme, *args, **kwargs):
-    """Counterpart of `_patched_scheme_load`: re-attach the ewoks graph attrs
-    (if any were stashed in the scheme's runtime environment)
-    """
-    tree = _original_scheme_to_etree(scheme, *args, **kwargs)
-    ewoks_attrs = scheme.get_runtime_env(_EWOKS_GRAPH_ATTRS_TAG)
+def _append_ewoks_graph_attrs(
+    tree: ElementTree.ElementTree, ewoks_attrs: Optional[dict]
+) -> None:
     if ewoks_attrs is not None:
         elem = ElementTree.SubElement(tree.getroot(), _EWOKS_GRAPH_ATTRS_TAG)
         elem.text = json.dumps(ewoks_attrs)
-    return tree
 
 
-def patch_scheme_to_etree():
-    readwrite.scheme_to_etree = _patched_scheme_to_etree
+if _SERIALIZE_WITH_INTERM:
+    # scheme -- scheme_to_interm --> _scheme -- interm_to_etree_2_0 --> XML
+    # The first step has access to the ewoks graph attrs, the second one to the XML:
+    # patch both.
+    _original_scheme_to_interm = readwrite.scheme_to_interm
+    _original_interm_to_etree_2_0 = readwrite.interm_to_etree_2_0
+
+    class _SchemeWithEwoksAttrs(readwrite._scheme):
+        """Intermediate representation of a scheme with the ewoks graph attrs."""
+
+        ewoks_graph_attrs: Optional[dict]
+
+    def _patched_scheme_to_interm(scheme, *args, **kwargs) -> _SchemeWithEwoksAttrs:
+        """Pass the ewoks graph attrs (if any were stashed in the scheme's runtime
+        environment) on to `_patched_interm_to_etree_2_0`, which has no access to
+        the scheme.
+        """
+        desc = _SchemeWithEwoksAttrs(
+            *_original_scheme_to_interm(scheme, *args, **kwargs)
+        )
+        desc.ewoks_graph_attrs = scheme.get_runtime_env(_EWOKS_GRAPH_ATTRS_TAG)
+        return desc
+
+    def _patched_interm_to_etree_2_0(desc, *args, **kwargs):
+        """Counterpart of `_patched_scheme_load`: re-attach the ewoks graph attrs."""
+        tree = _original_interm_to_etree_2_0(desc, *args, **kwargs)
+        _append_ewoks_graph_attrs(tree, desc.ewoks_graph_attrs)
+        return tree
+
+    def patch_scheme_to_etree():
+        # Used by all serialization functions, including the deprecated
+        # `scheme_to_etree`.
+        readwrite.scheme_to_interm = _patched_scheme_to_interm
+        readwrite.interm_to_etree_2_0 = _patched_interm_to_etree_2_0
+
+else:
+    # scheme -- scheme_to_etree --> XML
+    # Has access to both the ewoks graph attrs and the XML: a single patch is enough.
+    _original_scheme_to_etree = readwrite.scheme_to_etree
+
+    def _patched_scheme_to_etree(scheme, *args, **kwargs):
+        """Counterpart of `_patched_scheme_load`: re-attach the ewoks graph attrs
+        (if any were stashed in the scheme's runtime environment)
+        """
+        tree = _original_scheme_to_etree(scheme, *args, **kwargs)
+        _append_ewoks_graph_attrs(tree, scheme.get_runtime_env(_EWOKS_GRAPH_ATTRS_TAG))
+        return tree
+
+    def patch_scheme_to_etree():
+        readwrite.scheme_to_etree = _patched_scheme_to_etree
 
 
 def patch_scheme_load():
