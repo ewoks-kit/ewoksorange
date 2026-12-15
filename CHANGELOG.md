@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Save the bootstrap distributions of the workflow requirements under `python.bootstrap` (graph schema 1.5).
+
 ## [6.0.0rc11] - 2026-12-22
 
 ### Added

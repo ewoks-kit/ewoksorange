@@ -40,6 +40,6 @@ QT_BINDINGS = {"PyQt5", "PyQt6", "PySide2", "PySide6"}
 def assert_ows_bootstrap_distributions(requirements: dict) -> None:
     """The bootstrap distributions can load an `.ows` workflow: ewoksorange and
     one Qt binding."""
-    distributions = requirements["bootstrap"]["distributions"]
+    distributions = requirements["python"]["bootstrap"]
     assert "ewoksorange" in distributions
     assert len(QT_BINDINGS.intersection(distributions)) == 1
