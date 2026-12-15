@@ -1,9 +1,11 @@
+import importlib.metadata
 import json
 import logging
 import os
 import sys
 from collections import namedtuple
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from typing import IO
 from typing import Callable
@@ -30,6 +32,7 @@ from ewoksutils.import_utils import qualname
 from orangecanvas.scheme import Scheme
 from orangecanvas.scheme import annotations
 from orangecanvas.scheme import readwrite
+from packaging.version import Version
 
 from ... import pkg_meta
 from ...orange_version import ORANGE_VERSION
@@ -56,6 +59,10 @@ logger = logging.getLogger(__name__)
 
 #: Modules that expose the `orangecanvas.scheme.readwrite` API to be patched.
 _READWRITE_MODULES = [readwrite]
+
+_HAS_SCHEME_TO_ETREE_2_0 = Version(
+    importlib.metadata.version("orange-canvas-core")
+) >= Version("0.2.11")
 
 if ORANGE_VERSION == ORANGE_VERSION.latest_oasys:
     # OASYS2 re-implements `scheme_load` (to migrate OASYS1 workflows) with its
@@ -640,9 +647,7 @@ def write_ows(scheme: OwsSchemeWrapper, destination: Union[str, IO]):
     """
     if not isinstance(scheme, OwsSchemeWrapper):
         raise TypeError(scheme, type(scheme))
-    tree = readwrite.scheme_to_etree(
-        scheme, data_format="literal", pickle_fallback=True
-    )
+    tree = _scheme_to_etree(scheme, data_format="literal", pickle_fallback=True)
     root = tree.getroot()
     for node in root.find("nodes"):
         del node.attrib["scheme_node_type"]
@@ -702,6 +707,9 @@ def patch_parse_ows_stream():
 
 
 _original_scheme_to_etree = readwrite.scheme_to_etree
+_original_scheme_to_etree_2_0 = (
+    readwrite.scheme_to_etree_2_0 if _HAS_SCHEME_TO_ETREE_2_0 else None
+)
 _original_scheme_load = {module: module.scheme_load for module in _READWRITE_MODULES}
 
 
@@ -721,7 +729,20 @@ def _make_patched_scheme_load(original_scheme_load: Callable) -> Callable:
 
 
 def _scheme_to_etree(scheme, data_format="literal", pickle_fallback=False):
-    """Serialize a scheme to an ElementTree."""
+    """Serialize a scheme to an ElementTree.
+
+    Use `scheme_to_etree_2_0` when available (orange-canvas-core>=0.2.11) and
+    fall back to `scheme_to_etree` for older versions.
+    """
+    if _HAS_SCHEME_TO_ETREE_2_0:
+        serializer = (
+            readwrite.default_serializer_with_pickle_fallback
+            if pickle_fallback
+            else readwrite.default_serializer
+        )
+        return _original_scheme_to_etree_2_0(
+            scheme, data_serializer=partial(serializer, data_format=data_format)
+        )
     return _original_scheme_to_etree(
         scheme, data_format=data_format, pickle_fallback=pickle_fallback
     )
@@ -743,11 +764,16 @@ def _make_patched_scheme_to_etree(original: Callable) -> Callable:
     return _patched_scheme_to_etree
 
 
+_patched_scheme_to_etree_2_0 = _make_patched_scheme_to_etree(
+    _original_scheme_to_etree_2_0
+)
 _patched_scheme_to_etree = _make_patched_scheme_to_etree(_scheme_to_etree)
 
 
 def patch_scheme_to_etree():
     readwrite.scheme_to_etree = _patched_scheme_to_etree
+    if _HAS_SCHEME_TO_ETREE_2_0:
+        readwrite.scheme_to_etree_2_0 = _patched_scheme_to_etree_2_0
 
 
 def patch_scheme_load():
