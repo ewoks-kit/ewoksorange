@@ -145,6 +145,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         :param kwargs: Keyword args forwarded to parent.
         """
         super().__init__(*args, **kwargs)
+        self.Error.add_message("task_failed", "Task failed: {}")
         self.__dynamic_inputs = dict()
         self.__task_output_changed_callbacks: List[Callable[[], None]] = [
             self.task_output_changed
@@ -163,6 +164,8 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
 
         self.__propagate_by_future: Dict[TaskFuture, bool] = {}
         self.__propagate_next: bool = False
+        self.__futures_with_missing_input: Set[TaskFuture] = set()
+        self.__next_input_missing = False
         self.__auto_execute = self._DEFAULT_AUTO_EXECUTE
 
         # The future of the last task that succeeded or failed. Always done, so
@@ -1041,16 +1044,24 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         :param log_missing_inputs: Whether to log missing input warnings.
         :return: TaskFuture or None when the execution request was rejected.
         """
+        # Check the submitted inputs because widget inputs can change during execution.
+        arguments = self._get_task_arguments()
+        inputs = arguments.get("inputs", {})
+        self.__next_input_missing = any(
+            _is_missing_input(inputs.get(name))
+            for name in self.ewokstaskclass.required_input_names()
+        )
         # Read back by `__on_submitted`. Submission always happens in the GUI
         # thread so a single slot is enough.
         self.__propagate_next = propagate
-        return self.__executor.submit_task(
-            self.ewokstaskclass, **self._get_task_arguments()
-        )
+        try:
+            return self.__executor.submit_task(self.ewokstaskclass, **arguments)
+        finally:
+            self.__next_input_missing = False
 
     def __on_submitted(self, task_future: TaskFuture) -> None:
         """
-        Remember whether the submitted task should propagate its outputs.
+        Store the propagation flag and required input state for this run.
 
         The `submitted` signal is emitted before the task can start, which is
         why this cannot wait for `submit_task` to return: with synchronous
@@ -1059,6 +1070,9 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         :param task_future: The future of the submitted task.
         """
         self.__propagate_by_future[task_future] = self.__propagate_next
+        if self.__next_input_missing:
+            self.__futures_with_missing_input.add(task_future)
+            self.__next_input_missing = False
 
     def __on_about_to_start(self, task_future: TaskFuture) -> None:
         """
@@ -1077,7 +1091,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         self.__current_task_future = task_future
 
     def __on_completed(self, task_future: TaskFuture) -> None:
-        """Store the task result and propagate it if requested."""
+        """Update the task error and propagate the result if requested."""
         propagate = self.__propagate_by_future.get(task_future, False)
         self._last_task_future = task_future
         # `propagate_downstream` must run before `progressBarFinished`: the
@@ -1088,8 +1102,18 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         # `has_pending_task()` must stay True until both of those have run,
         # for the same reason, so the future is only popped last.
         try:
+            error = task_future.task_exception()
+            succeeded = error is None
+            if (
+                succeeded
+                or task_future in self.__futures_with_missing_input
+                or task_future.killed()
+            ):
+                self.Error.task_failed.clear()
+            else:
+                self.Error.task_failed(str(error) or type(error).__name__)
             if propagate:
-                self.propagate_downstream(succeeded=task_future.succeeded())
+                self.propagate_downstream(succeeded=succeeded)
         finally:
             self.progressBarFinished()
             self.__propagate_by_future.pop(task_future, None)
@@ -1102,3 +1126,13 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         :param task_future: The future of the finished task.
         """
         self.__propagate_by_future.pop(task_future, None)
+        self.__futures_with_missing_input.discard(task_future)
+
+
+def _is_missing_input(value: Any) -> bool:
+    """Check for a missing input without loading a stored value."""
+    if isinstance(value, Variable):
+        if not value.has_runtime_value:
+            return value.data_proxy is None
+        value = value.value
+    return is_invalid_data(value)
