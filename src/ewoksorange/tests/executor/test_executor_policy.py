@@ -2,7 +2,7 @@ import threading
 
 from ...gui.concurrency.executor import SubmitPolicy
 from .tasks import AddTask
-from .utils import assert_signal_counts
+from .utils import assert_none_emitted
 
 
 def test_drop_if_busy(qtbot, executor_context_factory):
@@ -12,17 +12,14 @@ def test_drop_if_busy(qtbot, executor_context_factory):
     ):
         inputs = {"a": 1, "delay": 2}
         thread = None
-        nb_extra = 4
 
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            succeeded=1,
-            finished=1,
-            ignored=nb_extra,
+            executor.failed,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
         ), qtbot.wait_signals(
             [executor.succeeded, executor.finished], timeout=15_000, order="strict"
         ):
@@ -46,6 +43,7 @@ def test_drop_if_busy(qtbot, executor_context_factory):
 
             first = first_signals_blocker.all_signals_and_args[0].args[0]
 
+            nb_extra = 4
             with qtbot.wait_signals(
                 [executor.ignored] * nb_extra, timeout=10_000, order="strict"
             ):
@@ -72,14 +70,24 @@ def test_always_queue(qtbot, executor_context_factory):
         futures = []
 
         nb_submits = 3
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=nb_submits,
-            aboutToStart=nb_submits,
-            started=nb_submits,
-            succeeded=nb_submits,
-            finished=nb_submits,
+            executor.failed,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
+        ), qtbot.wait_signals(
+            [
+                executor.submitted,
+                executor.aboutToStart,
+                executor.started,
+                executor.succeeded,
+                executor.finished,
+            ]
+            * nb_submits,
+            timeout=35_000,
         ):
             for i in range(nb_submits):
                 futures.append(

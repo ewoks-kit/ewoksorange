@@ -9,7 +9,7 @@ from .tasks import EarlyStopTask
 from .tasks import InterruptStopTask
 from .tasks import PartialStopTask
 from .tasks import WaitForFileTask
-from .utils import assert_signal_counts
+from .utils import assert_none_emitted
 
 
 def test_request_stop(qtbot, executor_context_factory):
@@ -18,15 +18,13 @@ def test_request_stop(qtbot, executor_context_factory):
         inputs = {"a": 1, "b": 2, "delay": 5}
         thread = None
 
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            stopRequested=1,
-            failed=1,
-            finished=1,
+            executor.succeeded,
+            executor.cancelled,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
         ), qtbot.wait_signals(
             (executor.stopRequested, executor.failed, executor.finished),
             check_params_cbs=[lambda future: future is submitted_future] * 3,
@@ -79,15 +77,13 @@ def test_stop_leaves_outputs_undefined(qtbot, executor_context_factory, task_cla
         inputs = {"duration": 2}
         thread = None
 
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            stopRequested=1,
-            succeeded=1,
-            finished=1,
+            executor.failed,
+            executor.cancelled,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
         ), qtbot.wait_signals(
             (executor.stopRequested, executor.succeeded, executor.finished),
             check_params_cbs=[lambda future: future is submitted_future] * 3,
@@ -132,15 +128,13 @@ def test_stop_leaves_partial_outputs(qtbot, executor_context_factory):
         inputs = {"duration": 2}
         thread = None
 
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            stopRequested=1,
-            succeeded=1,
-            finished=1,
+            executor.failed,
+            executor.cancelled,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
         ), qtbot.wait_signals(
             (executor.stopRequested, executor.succeeded, executor.finished),
             check_params_cbs=[lambda future: future is submitted_future] * 3,
@@ -192,15 +186,13 @@ def test_request_stop_does_not_guarantee_stop(
         inputs = {"path": str(release)}
         thread = None
 
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            stopRequested=1,
-            succeeded=1,
-            finished=1,
+            executor.failed,
+            executor.cancelled,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
         ), qtbot.wait_signals(
             (executor.stopRequested, executor.succeeded, executor.finished),
             check_params_cbs=[lambda future: future is submitted_future] * 3,

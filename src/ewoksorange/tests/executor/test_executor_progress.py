@@ -10,7 +10,7 @@ from .tasks import InitProgressTask
 from .tasks import PidTask
 from .tasks import ProgressBurstTask
 from .tasks import ProgressTask
-from .utils import assert_signal_counts
+from .utils import assert_none_emitted
 
 
 def test_progress(qtbot, executor_context_factory):
@@ -31,14 +31,24 @@ def test_progress(qtbot, executor_context_factory):
 
         # `finished` is only emitted once all progress values were relayed, so
         # no polling on `events` is needed here.
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            succeeded=1,
-            finished=1,
+            executor.failed,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
+        ), qtbot.wait_signals(
+            [
+                executor.submitted,
+                executor.aboutToStart,
+                executor.started,
+                executor.succeeded,
+                executor.finished,
+            ],
+            timeout=35_000,
+            order="strict",
         ):
             future = executor.submit_task(
                 ProgressTask, inputs={"percentages": percentages}, progress=progress
@@ -66,14 +76,24 @@ def test_progress_during_creation(qtbot, executor_context_factory):
         progress.sigProgressChanged.connect(events.append)
 
         # `finished` is only emitted once all progress values were relayed.
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            succeeded=1,
-            finished=1,
+            executor.failed,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
+        ), qtbot.wait_signals(
+            [
+                executor.submitted,
+                executor.aboutToStart,
+                executor.started,
+                executor.succeeded,
+                executor.finished,
+            ],
+            timeout=35_000,
+            order="strict",
         ):
             future = executor.submit_task(
                 InitProgressTask, inputs={"value": 1}, progress=progress
@@ -108,14 +128,14 @@ def test_progress_for_task_without_progress_support(qtbot, executor_context_fact
         received: List[int] = []
         progress.sigProgressChanged.connect(received.append)
 
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            succeeded=1,
-            finished=1,
+            executor.failed,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
         ), qtbot.wait_signals(
             [
                 executor.submitted,

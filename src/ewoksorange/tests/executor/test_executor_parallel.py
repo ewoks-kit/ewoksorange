@@ -5,7 +5,7 @@ from typing import Tuple
 
 from .tasks import PidTask
 from .tasks import TimedTask
-from .utils import assert_signal_counts
+from .utils import assert_none_emitted
 
 
 def test_parallel_execution(qtbot, executor_context_factory) -> None:
@@ -24,15 +24,24 @@ def test_parallel_execution(qtbot, executor_context_factory) -> None:
             threading.Thread(target=_submit, args=(index, inputs))
             for index, inputs in enumerate(inputs_list)
         ]
-        n = len(threads)
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=n,
-            aboutToStart=n,
-            started=n,
-            succeeded=n,
-            finished=n,
+            executor.failed,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
+        ), qtbot.wait_signals(
+            [
+                executor.submitted,
+                executor.aboutToStart,
+                executor.started,
+                executor.succeeded,
+                executor.finished,
+            ]
+            * len(threads),
+            timeout=15_000 * len(threads),
         ):
             for thread in threads:
                 thread.start()

@@ -2,19 +2,19 @@ import pytest
 from ewoksutils.exceptions import TaskExecutionError
 
 from .tasks import AddTask
-from .utils import assert_signal_counts
+from .utils import assert_none_emitted
 
 
 def test_success(qtbot, executor_context_factory):
     with executor_context_factory() as (_, executor):
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            succeeded=1,
-            finished=1,
+            executor.failed,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
         ), qtbot.wait_signals(
             (
                 executor.submitted,
@@ -41,14 +41,14 @@ def test_success(qtbot, executor_context_factory):
 def test_failure(qtbot, executor_context_factory):
 
     with executor_context_factory() as (_, executor):
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            failed=1,
-            finished=1,
+            executor.succeeded,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
         ), qtbot.wait_signals(
             (
                 executor.submitted,

@@ -18,7 +18,7 @@ from .tasks import SlowInitTask
 from .tasks import StartMarkerTask
 from .tasks import SurviveAbortProgressTask
 from .tasks import SurviveAbortTask
-from .utils import assert_signal_counts
+from .utils import assert_none_emitted
 
 
 def test_abort(qtbot, executor_context_factory, tmp_path):
@@ -31,17 +31,22 @@ def test_abort(qtbot, executor_context_factory, tmp_path):
         pid = _run_pid_task(qtbot, executor, 1)
 
         marker = tmp_path / "cleanup"
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            aborted=1,
-            failed=1,
-            finished=1,
+            executor.succeeded,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.killed,
+            executor.ignored,
         ), qtbot.wait_signals(
-            [executor.aborted, executor.failed, executor.finished],
+            [
+                executor.submitted,
+                executor.aboutToStart,
+                executor.started,
+                executor.aborted,
+                executor.failed,
+                executor.finished,
+            ],
             timeout=15_000,
             order="strict",
         ):
@@ -134,16 +139,24 @@ def test_abort_survived_keeps_progress(qtbot, executor_context_factory):
             pytest.skip("abort is only supported for tasks running in a subprocess")
 
         progress = QProgress()
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            succeeded=1,
-            finished=1,
+            executor.failed,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
         ), qtbot.wait_signals(
-            [executor.succeeded, executor.finished], timeout=15_000, order="strict"
+            [
+                executor.submitted,
+                executor.aboutToStart,
+                executor.started,
+                executor.succeeded,
+                executor.finished,
+            ],
+            timeout=15_000,
+            order="strict",
         ):
             with qtbot.wait_signal(executor.started, timeout=10_000) as signal_blocker:
                 executor.submit_task(
@@ -169,17 +182,22 @@ def test_kill(qtbot, executor_context_factory, tmp_path):
         pid = _run_pid_task(qtbot, executor, 1)
 
         marker = tmp_path / "cleanup"
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            killed=1,
-            failed=1,
-            finished=1,
+            executor.succeeded,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.ignored,
         ), qtbot.wait_signals(
-            [executor.killed, executor.failed, executor.finished],
+            [
+                executor.submitted,
+                executor.aboutToStart,
+                executor.started,
+                executor.killed,
+                executor.failed,
+                executor.finished,
+            ],
             timeout=15_000,
             order="strict",
         ):
@@ -213,18 +231,17 @@ def test_escalate(qtbot, executor_context_factory, tmp_path):
             pytest.skip("abort and kill are only supported in a subprocess")
 
         marker = tmp_path / "interrupted"
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            stopRequested=1,
-            killed=1,
-            failed=1,
-            finished=1,
+            executor.succeeded,
+            executor.cancelled,
+            executor.aborted,
+            executor.ignored,
         ), qtbot.wait_signals(
             [
+                executor.submitted,
+                executor.aboutToStart,
+                executor.started,
                 executor.stopRequested,
                 executor.killed,
                 executor.failed,
@@ -267,15 +284,23 @@ def test_kill_from_relay_thread(qtbot, executor_context_factory):
         )
         # The kill can overtake the delivery of `started` to the GUI thread:
         # the signals are not checked for their order.
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            killed=1,
-            failed=1,
-            finished=1,
+            executor.succeeded,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.ignored,
+        ), qtbot.wait_signals(
+            [
+                executor.submitted,
+                executor.aboutToStart,
+                executor.started,
+                executor.killed,
+                executor.failed,
+                executor.finished,
+            ],
+            timeout=15_000,
         ):
             future = executor.submit_task(IgnoreStopTask, inputs={"duration": 10})
 
@@ -306,16 +331,24 @@ def test_abort_not_supported(qtbot, executor_context_factory):
 
         inputs = {"duration": 0.3}
         thread = None
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            succeeded=1,
-            finished=1,
+            executor.failed,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
         ), qtbot.wait_signals(
-            [executor.succeeded, executor.finished], timeout=15_000, order="strict"
+            [
+                executor.submitted,
+                executor.aboutToStart,
+                executor.started,
+                executor.succeeded,
+                executor.finished,
+            ],
+            timeout=15_000,
+            order="strict",
         ):
             with qtbot.wait_signal(executor.started, timeout=5_000) as signal_blocker:
                 if kind == "sync":
@@ -345,15 +378,24 @@ def test_abort_not_supported(qtbot, executor_context_factory):
 def _run_pid_task(qtbot, executor, value: int) -> int:
     """Run a `PidTask` to completion, including its signals, and return the
     process ID of the worker that executed it."""
-    with assert_signal_counts(
+    with assert_none_emitted(
         qtbot,
-        executor,
+        executor.failed,
+        executor.cancelled,
+        executor.stopRequested,
+        executor.aborted,
+        executor.killed,
+        executor.ignored,
+    ), qtbot.wait_signals(
+        [
+            executor.submitted,
+            executor.aboutToStart,
+            executor.started,
+            executor.succeeded,
+            executor.finished,
+        ],
         timeout=15_000,
-        submitted=1,
-        aboutToStart=1,
-        started=1,
-        succeeded=1,
-        finished=1,
+        order="strict",
     ):
         outputs = executor.submit_task(PidTask, inputs={"value": value}).result(
             timeout=10

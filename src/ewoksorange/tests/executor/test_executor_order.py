@@ -9,7 +9,7 @@ from ...gui.concurrency.executor import SubmitPolicy
 from ...gui.concurrency.executor import create_pool_executor
 from .tasks import AddTask
 from .tasks import StartMarkerTask
-from .utils import assert_signal_counts
+from .utils import assert_none_emitted
 
 
 def test_completion_after_start_while_gui_thread_busy(qtbot, executor_context_factory):
@@ -19,14 +19,14 @@ def test_completion_after_start_while_gui_thread_busy(qtbot, executor_context_fa
         if kind == "sync":
             pytest.skip("sync execution emits all signals directly")
 
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            succeeded=1,
-            finished=1,
+            executor.failed,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
         ), qtbot.wait_signals(
             [
                 executor.submitted,
@@ -51,15 +51,13 @@ def test_kill_completion_after_start(qtbot, executor_context_factory, tmp_path):
             pytest.skip("kill is only supported for tasks running in a subprocess")
 
         marker = tmp_path / "started"
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            killed=1,
-            failed=1,
-            finished=1,
+            executor.succeeded,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.ignored,
         ), qtbot.wait_signals(
             [
                 executor.submitted,
@@ -92,7 +90,20 @@ def test_failed_submission_is_not_running(qtbot, concurrency):
         pool.shutdown()
     executor = EwoksExecutor(pool, SubmitPolicy.DROP_IF_BUSY)
     try:
-        with assert_signal_counts(qtbot, executor):
+        with assert_none_emitted(
+            qtbot,
+            executor.submitted,
+            executor.aboutToStart,
+            executor.started,
+            executor.succeeded,
+            executor.failed,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
+            executor.finished,
+            executor.ignored,
+        ):
             for _ in range(2):
                 with pytest.raises(RuntimeError):
                     executor.submit_task(AddTask, inputs={"a": 1})

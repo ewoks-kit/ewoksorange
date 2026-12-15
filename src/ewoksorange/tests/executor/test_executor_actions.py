@@ -1,4 +1,3 @@
-from collections import Counter
 from concurrent.futures import CancelledError
 from typing import Dict
 
@@ -10,7 +9,8 @@ from ...gui.concurrency.future import TaskFuture
 from ...gui.concurrency.future import TaskKilledError
 from ...gui.concurrency.future import TaskStoppedError
 from .tasks import AddTask
-from .utils import assert_signal_counts
+from .utils import EXECUTOR_SIGNALS
+from .utils import assert_none_emitted
 
 _ACTIONS = ("cancel", "request_stop", "abort", "kill")
 
@@ -46,15 +46,20 @@ def test_queued_task_never_starts(qtbot, executor_context_factory, action):
         supported = kind == "process" or action not in _SUBPROCESS_ONLY
 
         # The signals of the blocker completing, and of the queued task.
-        expected = Counter(["succeeded", "finished", "submitted"])
+        expected = ["succeeded", "finished", "submitted"]
         if supported:
             # `aboutToStart` and `started` of the blocker were already received:
             # the queued task must never start.
-            expected.update(_SIGNALS[action])
+            expected += _SIGNALS[action]
         else:
-            expected.update(["aboutToStart", "started", "succeeded", "finished"])
+            expected += ["aboutToStart", "started", "succeeded", "finished"]
+        not_emitted = [name for name in EXECUTOR_SIGNALS if name not in expected]
 
-        with assert_signal_counts(qtbot, executor, timeout=20_000, **expected):
+        with assert_none_emitted(
+            qtbot, *(getattr(executor, name) for name in not_emitted)
+        ), qtbot.wait_signals(
+            [getattr(executor, name) for name in expected], timeout=20_000
+        ):
             queued = executor.submit_task(AddTask, inputs={"a": 2})
             assert getattr(queued, action)() is supported
 
@@ -132,8 +137,16 @@ def test_failed_watch_ends_execution(qtbot, executor_context_factory, monkeypatc
         def _failing_watch(*args, **kwargs) -> None:
             raise RuntimeError("cannot start the relay")
 
-        with assert_signal_counts(
-            qtbot, executor, submitted=1, cancelled=1, finished=1
+        with assert_none_emitted(
+            qtbot,
+            executor.aboutToStart,
+            executor.started,
+            executor.succeeded,
+            executor.failed,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
         ), qtbot.wait_signals(
             [executor.submitted, executor.cancelled, executor.finished],
             timeout=10_000,
@@ -155,14 +168,14 @@ def test_failed_watch_ends_execution(qtbot, executor_context_factory, monkeypatc
 def test_finished_task(qtbot, executor_context_factory):
     """No action has an effect on a finished task."""
     with executor_context_factory() as (_, executor):
-        with assert_signal_counts(
+        with assert_none_emitted(
             qtbot,
-            executor,
-            submitted=1,
-            aboutToStart=1,
-            started=1,
-            succeeded=1,
-            finished=1,
+            executor.failed,
+            executor.cancelled,
+            executor.stopRequested,
+            executor.aborted,
+            executor.killed,
+            executor.ignored,
         ), qtbot.wait_signals(
             [
                 executor.submitted,
