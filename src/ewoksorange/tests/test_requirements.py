@@ -15,10 +15,10 @@ from .utils import assert_ows_bootstrap_distributions
     "requirements",
     [
         {"manager": {"name": "pip-venv"}},
-        {"manager": {"name": "pip-venv"}, "bootstrap": None},
+        {"manager": {"name": "pip-venv"}, "python": {}},
         {
             "manager": {"name": "pip-venv"},
-            "bootstrap": {"distributions": {"ewoks": "7.0.0"}},
+            "python": {"bootstrap": {"ewoks": "7.0.0"}},
         },
     ],
 )
@@ -32,19 +32,19 @@ def test_add_bootstrap_distributions(requirements: dict) -> None:
     assert_ows_bootstrap_distributions(result)
     assert requirements == original
     assert result["manager"] == original["manager"]
-    pinned = (original.get("bootstrap") or {}).get("distributions", {})
-    distributions = result["bootstrap"]["distributions"]
+    pinned = (original.get("python") or {}).get("bootstrap", {})
+    distributions = result["python"]["bootstrap"]
     assert pinned.items() <= distributions.items()
     assert set(distributions) - QT_BINDINGS == {"ewoksorange", *pinned}
 
 
 def test_add_bootstrap_distributions_keeps_pinned() -> None:
-    requirements = {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
+    requirements = {"python": {"bootstrap": {"ewoksorange": "1.0"}}}
     result = add_bootstrap_distributions(requirements)
-    assert result["bootstrap"]["distributions"]["ewoksorange"] == "1.0"
+    assert result["python"]["bootstrap"]["ewoksorange"] == "1.0"
 
 
-_REQUIREMENTS = {"bootstrap": {"distributions": {"ewoksorange": "1.0"}}}
+_REQUIREMENTS = {"python": {"bootstrap": {"ewoksorange": "1.0"}}}
 _INPUT_SCHEMA = {"input_schema": {"a": {"type": "integer"}}}
 _LATEST = {"schema_version": str(LATEST_VERSION)}
 

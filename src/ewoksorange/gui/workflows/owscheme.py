@@ -454,7 +454,9 @@ class OwsSchemeWrapper:
             k: v for k, v in graph_attrs.items() if k not in ("id", "label", "ows")
         }
         requirements = self._ewoks_graph_attrs.get("requirements")
-        if isinstance(requirements, dict) and requirements.get("bootstrap"):
+        if isinstance(requirements, dict) and requirements.get("python", {}).get(
+            "bootstrap"
+        ):
             # For example `ewoks convert` only adds ewoks and ewoksorange
             self._ewoks_graph_attrs["requirements"] = add_bootstrap_distributions(
                 requirements

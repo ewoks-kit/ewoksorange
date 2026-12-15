@@ -79,9 +79,7 @@ _INPUT_SCHEMA = {"a": {"type": "integer"}}
 # Requirements that cannot come from the current environment
 _LOADED_REQUIREMENTS = {
     "manager": {"name": "fake-manager", "version": "0.0.1"},
-    "bootstrap": {
-        "distributions": {"fake-distribution": "0.0.1", "ewoksorange": "0.0.1"}
-    },
+    "python": {"bootstrap": {"fake-distribution": "0.0.1", "ewoksorange": "0.0.1"}},
 }
 
 _GRAPH = {
@@ -135,7 +133,7 @@ def test_canvas_save(orange_canvas_handler, tmp_path, opened: str) -> None:
     requirements = graph_attrs["requirements"]
     assert requirements == _read_ewoks_graph_attrs(filename)["requirements"]
     assert_ows_bootstrap_distributions(requirements)
-    distributions = requirements["bootstrap"]["distributions"]
+    distributions = requirements["python"]["bootstrap"]
     assert requirements["manager"]["name"] != "fake-manager"
     assert "fake-distribution" not in distributions
     assert distributions["ewoksorange"] == importlib.metadata.version("ewoksorange")

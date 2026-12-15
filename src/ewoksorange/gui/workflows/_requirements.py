@@ -49,10 +49,9 @@ def add_bootstrap_distributions(requirements: dict) -> dict:
     saved by ewoksorange added to its bootstrap distributions. Distributions that
     are already pinned are kept."""
     requirements = copy.deepcopy(requirements)
-    bootstrap = requirements.pop("bootstrap", None) or {}
-    pinned = bootstrap.get("distributions") or {}
-    bootstrap["distributions"] = {**_ewoksorange_bootstrap_distributions(), **pinned}
-    requirements["bootstrap"] = bootstrap
+    python = requirements.setdefault("python", dict())
+    pinned = python.get("bootstrap") or {}
+    python["bootstrap"] = {**_ewoksorange_bootstrap_distributions(), **pinned}
     return requirements
 
 

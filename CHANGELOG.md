@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The bootstrap distributions of the workflow requirements are read and written
+  under `python.bootstrap` (ewokscore requirements schema 1.5).
+
 ## [6.0.0rc9] - 2026-12-02
 
 ### Added
