@@ -223,6 +223,24 @@ def test_read_ewoks_graph_attrs_restores_stream_position_on_failure(tmp_path):
         assert stream.tell() == 0
 
 
+def test_ows_to_ewoks_from_module(tmp_path, monkeypatch):
+    """`ows_to_ewoks` resolves a relative `.ows` file inside `root_module`."""
+    package_root = tmp_path / "demo_pkg"
+    tutorials_dir = package_root / "tutorials"
+    tutorials_dir.mkdir(parents=True)
+    (package_root / "__init__.py").write_text("")
+    (tutorials_dir / "__init__.py").write_text("")
+
+    basename = "workflow.ows"
+    ewoks_to_ows(_GRAPH_WITH_ATTRS, str(tutorials_dir / basename))
+
+    monkeypatch.syspath_prepend(str(tmp_path))
+    from_module = ows_to_ewoks(basename, root_module="demo_pkg.tutorials")
+
+    exported = ows_to_ewoks(str(tutorials_dir / basename))
+    assert from_module == exported
+
+
 def test_ewoks_to_ows_adds_bootstrap_distributions(tmp_path) -> None:
     """`ewoks convert` only pins ewoks and ewoksorange: the `.ows` also needs Qt
     to be loaded in the bootstrap environment."""

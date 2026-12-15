@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `ewoks convert` can load an `.ows` file that lives inside a python module (with `root_module`).
+
 ## [6.0.0rc9] - 2026-12-02
 
 ### Added

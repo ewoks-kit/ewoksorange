@@ -22,6 +22,7 @@ from ewokscore import load_graph
 from ewokscore.graph import TaskGraph
 from ewokscore.graph.schema import LATEST_VERSION
 from ewokscore.graph.serialize import GraphRepresentation
+from ewokscore.graph.serialize import locate_workflow
 from ewokscore.inittask import task_executable_info
 from ewokscore.node import get_node_label
 from ewokscore.task import Task
@@ -207,6 +208,8 @@ def ows_to_ewoks(
     root_module: Optional[str] = None,
 ) -> TaskGraph:
     """Load an Orange Workflow Scheme from a file or stream and convert it to a `TaskGraph`."""
+    if isinstance(source, (str, os.PathLike)):
+        source, _ = locate_workflow(source, root_dir=root_dir, root_module=root_module)
     ows = read_ows(source)
     ewoksinfo = _read_ewoks_graph_attrs(source)
 
