@@ -4,12 +4,12 @@ import pytest
 
 from orangecontrib.ewokstest import enable_ewokstest_category
 
+from ..gui.canvas.handler import OrangeCanvasHandler
 from ..gui.canvas.menu import patch_canvas_main_window
 
-pytest.register_assert_rewrite("ewoksorange.tests.executor.signals")
 
-
-def pytest_ewoksorange_qtapp_setup() -> None:
+@pytest.fixture(scope="session", autouse=True)
+def ewokstest_category():
     enable_ewokstest_category()
 
 
@@ -55,8 +55,11 @@ def patched_canvas_main_window():
 
 
 @pytest.fixture()
-def orange_canvas_handler(patched_canvas_main_window, orange_canvas_handler):
-    """The canvas of all tests is patched as in `ewoksorange.gui.canvas.main`,
-    whatever the order of the tests. The patch is done before the plugin fixture
-    creates the canvas window."""
-    yield orange_canvas_handler
+def orange_canvas_handler(qtbot, patched_canvas_main_window):
+    """A fresh `OrangeCanvasHandler` for this test.
+
+    The canvas of all tests is patched as in `ewoksorange.gui.canvas.main`,
+    whatever the order of the tests. The patch is done before the canvas window
+    is created."""
+    with OrangeCanvasHandler() as handler:
+        yield handler
