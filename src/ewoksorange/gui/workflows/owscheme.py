@@ -798,6 +798,7 @@ def _make_patched_safe_scheme_to_ows_stream(
         root = tree.getroot()
         elem = ElementTree.SubElement(root, _EWOKS_GRAPH_ATTRS_TAG)
         elem.text = json.dumps(ewoks_attrs)
+        # Indent again, because the new element was added after Orange's own indentation.
         if pretty:
             readwrite.indent(root, 0)
         tree.write(stream, encoding="utf-8", xml_declaration=True)
