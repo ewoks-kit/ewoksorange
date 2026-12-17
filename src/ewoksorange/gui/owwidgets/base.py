@@ -155,7 +155,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         self.__taskProgress = (
             QProgress() if issubclass(self.ewokstaskclass, TaskWithProgress) else None
         )
-        self.__task_error = Msg("Task failed: {}").bind(self.Error)
+        self.__taskError = Msg("Task failed: {}").bind(self.Error)
 
         self.__executor = EwoksExecutor(
             self._create_pool_executor(),
@@ -1097,9 +1097,9 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
                 error = task_future.task_exception()
             succeeded = error is None
             if succeeded:
-                self.__task_error.clear()
+                self.__taskError.clear()
             else:
-                self.__task_error(str(error) or type(error).__name__)
+                self.__taskError(str(error) or type(error).__name__)
             if propagate:
                 self.propagate_downstream(succeeded=succeeded)
         finally:
