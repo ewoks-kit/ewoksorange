@@ -2,6 +2,7 @@ import pytest
 from ewokscore import missing_data
 from ewokscore.model import BaseInputModel
 from ewokscore.task import Task
+from ewokscore.task import TaskInputError
 from ewokscore.variable import Variable
 from orangecanvas.registry import WidgetDescription
 from orangecanvas.scheme.node import UserMessage
@@ -32,10 +33,6 @@ class _LengthWidget(
 
     class Error(OWBaseWidget.Error):
         other = Msg("Another error.")
-
-
-class _ThreadedLengthWidget(OWEwoksBaseWidget, ewokstaskclass=_RequireLength):
-    name = "Test threaded length"
 
 
 class _ProcessWidget(
@@ -93,15 +90,20 @@ def test_task_error_on_canvas(orange_canvas_handler):
 @pytest.mark.parametrize(
     "value", [None, missing_data.MISSING_DATA, Variable(value=None), Variable()]
 )
-def test_missing_input_clears_error(ewoksorange_qtapp, value):
+def test_missing_input_shows_error(ewoksorange_qtapp, value):
     widget = _LengthWidget()
     widget.set_dynamic_input("length", -1)
     widget.execute_ewoks_task()
-    assert widget.Error.task_failed.is_shown()
+    previous = _errors(widget)
+    assert previous == ["Task failed: Length must be positive."]
 
     widget.set_dynamic_input("length", value)
-    assert widget.execute_ewoks_task().task_exception() is not None
-    assert not widget.Error.task_failed.is_shown()
+    assert _errors(widget) == previous
+
+    error = widget.execute_ewoks_task().task_exception()
+    assert isinstance(error, TaskInputError)
+    assert "length" in str(error)
+    assert _errors(widget) == [f"Task failed: {error}"]
 
 
 def test_invalid_input_shows_validation_error(ewoksorange_qtapp):
@@ -122,42 +124,20 @@ def test_input_cannot_load(ewoksorange_qtapp, tmp_path):
     assert "could not be loaded" in str(widget.Error.task_failed)
 
 
-def test_pending_tasks_use_their_submitted_inputs(ewoksorange_qtapp):
-    widget = _ThreadedLengthWidget()
-    messages = {}
-
-    def record_error(future):
-        error = widget.Error.task_failed
-        messages[future] = str(error) if error.is_shown() else None
-
-    widget.task_executor.failed.connect(record_error)
-    try:
-        missing = widget.execute_ewoks_task_without_propagation()
-        widget.set_dynamic_input("length", -1)
-        invalid = widget.execute_ewoks_task_without_propagation()
-        widget.set_dynamic_input("length", None)
-        assert wait_until(lambda: not widget.has_pending_task())
-        assert messages == {
-            missing: None,
-            invalid: "Task failed: Length must be positive.",
-        }
-    finally:
-        widget.onDeleteWidget()
-
-
-def test_killed_task_clears_error(ewoksorange_qtapp):
+def test_killed_task_shows_error(ewoksorange_qtapp):
     widget = _ProcessWidget()
     try:
-        widget.set_dynamic_input("duration", -1)
-        widget.execute_ewoks_task()
-        assert wait_until(lambda: not widget.has_pending_task(), timeout=20)
-        assert widget.Error.task_failed.is_shown()
-
         widget.set_dynamic_input("duration", 60)
         future = widget.execute_ewoks_task()
         assert future.kill()
         assert wait_until(lambda: not widget.has_pending_task(), timeout=20)
         assert future.killed()
-        assert not widget.Error.task_failed.is_shown()
+        (message,) = _errors(widget)
+        assert message.startswith("Task failed: The task was killed")
     finally:
+        widget.task_executor.shutdown(wait=True)
         widget.onDeleteWidget()
+
+
+def _errors(widget):
+    return [str(message) for message in widget.Error.active]
