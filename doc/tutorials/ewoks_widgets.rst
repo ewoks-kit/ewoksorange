@@ -47,7 +47,7 @@ When a task fails, the widget shows the exception message in its status bar.
 The canvas marks the node with an error icon.
 A missing required input or a killed task is also a task error.
 The error remains until the next run ends, even if the inputs change.
-A successful run clears the task error.
+A successful run clears only the task error. Other widget errors remain visible.
 Widgets that already show the same exception can remove their own task error message.
 
 

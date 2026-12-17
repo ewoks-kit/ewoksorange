@@ -32,7 +32,7 @@ class _LengthWidget(
     name = "Test length"
 
     class Error(OWBaseWidget.Error):
-        other = Msg("Another error.")
+        task_failed = Msg("Import failed: {reason}")
 
 
 class _ProcessWidget(
@@ -50,17 +50,18 @@ class _ProcessWidget(
 )
 def test_failure_then_success(ewoksorange_qtapp, value, message):
     widget = _LengthWidget()
-    widget.Error.other()
+    widget.Error.task_failed(reason="File missing.")
     widget.set_dynamic_input("length", value)
     future = widget.execute_ewoks_task()
     assert isinstance(future.task_exception(), ValueError)
-    assert widget.Error.task_failed.is_shown()
-    assert str(widget.Error.task_failed) == f"Task failed: {message}"
+    assert sorted(_errors(widget)) == [
+        "Import failed: File missing.",
+        f"Task failed: {message}",
+    ]
 
     widget.set_dynamic_input("length", 1)
     assert widget.execute_ewoks_task().succeeded()
-    assert not widget.Error.task_failed.is_shown()
-    assert widget.Error.other.is_shown()
+    assert _errors(widget) == ["Import failed: File missing."]
 
 
 def test_task_error_on_canvas(orange_canvas_handler):
@@ -110,18 +111,22 @@ def test_invalid_input_shows_validation_error(ewoksorange_qtapp):
     widget = _LengthWidget()
     widget.set_dynamic_input("length", "invalid")
     error = widget.execute_ewoks_task().task_exception()
-    assert "length" in str(error)
-    assert widget.Error.task_failed.is_shown()
-    assert str(widget.Error.task_failed) == f"Task failed: {error}"
+    assert isinstance(error, TaskInputError)
+    (message,) = widget.message_bar.messages()
+    assert message.text.startswith("Task failed: Invalid task inputs")
+    assert "length" in message.informativeText
+    assert "valid integer" in message.informativeText
+    assert f"{message.text}\n{message.informativeText}" == f"Task failed: {error}"
 
 
 def test_input_cannot_load(ewoksorange_qtapp, tmp_path):
     widget = _LengthWidget()
     widget.set_dynamic_input("length", Variable(varinfo={"root_uri": str(tmp_path)}))
     future = widget.execute_ewoks_task()
-    assert future.task_exception() is not None
-    assert widget.Error.task_failed.is_shown()
-    assert "could not be loaded" in str(widget.Error.task_failed)
+    assert isinstance(future.task_exception(), TaskInputError)
+    (message,) = _errors(widget)
+    assert "could not be loaded" in message
+    assert "length" in message
 
 
 def test_killed_task_shows_error(ewoksorange_qtapp):
