@@ -1090,7 +1090,11 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         # `has_pending_task()` must stay True until both of those have run,
         # for the same reason, so the future is only popped last.
         try:
-            error = task_future.task_exception()
+            # Pebble replaces the original cause with a remote traceback.
+            if self._CONCURRENCY is Concurrency.PROCESS:
+                error = task_future.exception()
+            else:
+                error = task_future.task_exception()
             succeeded = error is None
             if succeeded:
                 self.__task_error.clear()

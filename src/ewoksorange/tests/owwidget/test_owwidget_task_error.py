@@ -11,7 +11,7 @@ from orangewidget.widget import Msg
 from ...gui.orange_utils.orange_imports import OWBaseWidget
 from ...gui.owwidgets.base import OWEwoksBaseWidget
 from ...gui.qt_utils.app import wait_until
-from ..executor.tasks import IgnoreStopTask
+from ..executor.tasks import AddTask
 
 
 class _Inputs(BaseInputModel):
@@ -37,7 +37,7 @@ class _LengthWidget(
 
 class _ProcessWidget(
     OWEwoksBaseWidget,
-    ewokstaskclass=IgnoreStopTask,
+    ewokstaskclass=AddTask,
     concurrency="process",
     max_workers=1,
 ):
@@ -132,13 +132,23 @@ def test_input_cannot_load(ewoksorange_qtapp, tmp_path):
 def test_killed_task_shows_error(ewoksorange_qtapp):
     widget = _ProcessWidget()
     try:
-        widget.set_dynamic_input("duration", 60)
+        widget.update_dynamic_inputs(a=1, fail=True)
+        widget.execute_ewoks_task_without_propagation()
+        assert wait_until(lambda: not widget.has_pending_task(), timeout=20)
+        (previous,) = widget.message_bar.messages()
+        assert "intentional failure" in previous.text
+
+        started = []
+        widget.task_executor.started.connect(started.append)
+        widget.update_dynamic_inputs(fail=False, delay=60)
         future = widget.execute_ewoks_task()
+        assert wait_until(lambda: future in started, timeout=20)
+        running_messages = _errors(widget)
         assert future.kill()
+        assert running_messages == [previous.text]
         assert wait_until(lambda: not widget.has_pending_task(), timeout=20)
         assert future.killed()
-        (message,) = _errors(widget)
-        assert message.startswith("Task failed: The task was killed")
+        assert _errors(widget) == ["Task failed: The task was killed"]
     finally:
         widget.task_executor.shutdown(wait=True)
         widget.onDeleteWidget()
