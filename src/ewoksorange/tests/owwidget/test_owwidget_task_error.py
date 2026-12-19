@@ -23,7 +23,7 @@ class _RequireLength(Task, input_model=_Inputs):
         if self.inputs.length < 0:
             raise ValueError("Length must be positive.")
         if self.inputs.length == 0:
-            raise ValueError
+            raise ValueError()
 
 
 class _LengthWidget(
