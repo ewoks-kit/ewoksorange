@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Ewoks widgets show task errors in the widget status bar and on the canvas node.
+
 ### Fixed
 
 - Saving a workflow as a Safe Copy now keeps the ewoks graph attributes (requirements and input_schema).

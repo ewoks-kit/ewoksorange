@@ -59,7 +59,7 @@ One execution cycle
         BG--)EX: _done (queued across threads)
         EX-)W: succeeded/failed
 
-        Note over W: GUI thread now runs __on_succeeded/__on_failed
+        Note over W: The GUI thread runs __on_completed.
         W->>W: propagate_downstream()
         W->>SM: Output.send() for each output
         Note right of SM: has_pending() -> True for downstream nodes

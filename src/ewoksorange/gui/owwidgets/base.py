@@ -22,6 +22,7 @@ from ewokscore import TaskWithProgress
 from ewokscore import missing_data
 from ewokscore.variable import Variable
 from ewokscore.variable import value_from_transfer
+from orangewidget.widget import Msg
 
 from ..concurrency.executor import Concurrency
 from ..concurrency.executor import EwoksExecutor
@@ -154,6 +155,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         self.__taskProgress = (
             QProgress() if issubclass(self.ewokstaskclass, TaskWithProgress) else None
         )
+        self.__taskError = Msg("Task failed: {}").bind(self.Error)
 
         self.__executor = EwoksExecutor(
             self._create_pool_executor(),
@@ -179,8 +181,8 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         self.__executor.submitted.connect(self.__on_submitted)
         self.__executor.aboutToStart.connect(self.__on_about_to_start)
         self.__executor.started.connect(self.__on_started)
-        self.__executor.succeeded.connect(self.__on_succeeded)
-        self.__executor.failed.connect(self.__on_failed)
+        self.__executor.succeeded.connect(self.__on_completed)
+        self.__executor.failed.connect(self.__on_completed)
         self.__executor.finished.connect(self.__on_finished)
 
     @classmethod
@@ -1076,13 +1078,10 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         """
         self.__current_task_future = task_future
 
-    def __on_succeeded(self, task_future: TaskFuture) -> None:
-        """
-        Store the outputs of a successful task and propagate them downstream.
-
-        :param task_future: The future of the successful task.
-        """
+    def __on_completed(self, task_future: TaskFuture) -> None:
+        """Update the task error and propagate the result if requested."""
         propagate = self.__propagate_by_future.get(task_future, False)
+        # The deprecated widget API needs the last completed future until version 7.0.
         self._last_task_future = task_future
         # `propagate_downstream` must run before `progressBarFinished`: the
         # latter flips `signal_manager.is_active(node)` to False, which is
@@ -1092,25 +1091,18 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
         # `has_pending_task()` must stay True until both of those have run,
         # for the same reason, so the future is only popped last.
         try:
+            succeeded = task_future.succeeded()
+            if succeeded:
+                self.__taskError.clear()
+            else:
+                # Pebble replaces the original cause with a remote traceback.
+                if self._CONCURRENCY is Concurrency.PROCESS:
+                    error = task_future.exception()
+                else:
+                    error = task_future.task_exception()
+                self.__taskError(str(error) or type(error).__name__)
             if propagate:
-                self.propagate_downstream(succeeded=True)
-        finally:
-            self.progressBarFinished()
-            self.__propagate_by_future.pop(task_future, None)
-            self._output_changed()
-
-    def __on_failed(self, task_future: TaskFuture) -> None:
-        """
-        Store the exception of a failed task and invalidate downstream nodes.
-
-        :param task_future: The future of the failed task.
-        """
-        propagate = self.__propagate_by_future.get(task_future, False)
-        self._last_task_future = task_future
-        # See ordering note in `__on_succeeded`.
-        try:
-            if propagate:
-                self.propagate_downstream(succeeded=False)
+                self.propagate_downstream(succeeded=succeeded)
         finally:
             self.progressBarFinished()
             self.__propagate_by_future.pop(task_future, None)
