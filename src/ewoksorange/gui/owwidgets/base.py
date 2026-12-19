@@ -1081,6 +1081,7 @@ class OWEwoksBaseWidget(OWWidget, metaclass=OWEwoksWidgetMetaClass, **ow_build_o
     def __on_completed(self, task_future: TaskFuture) -> None:
         """Update the task error and propagate the result if requested."""
         propagate = self.__propagate_by_future.get(task_future, False)
+        # The deprecated widget API needs the last completed future until version 7.0.
         self._last_task_future = task_future
         # `propagate_downstream` must run before `progressBarFinished`: the
         # latter flips `signal_manager.is_active(node)` to False, which is
