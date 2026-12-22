@@ -17,9 +17,7 @@ from ewoksorange.gui.workflows.owscheme import ows_to_ewoks
 from .utils import assert_ows_bootstrap_distributions
 
 
-def test_exported_json_matches_manual_workflow(
-    tmp_path, monkeypatch, ewoksorange_qtapp
-):
+def test_exported_json_matches_manual_workflow(tmp_path, monkeypatch, qtbot):
     destination_path = tmp_path / "exported_workflow.json"
     graph = {
         "nodes": [

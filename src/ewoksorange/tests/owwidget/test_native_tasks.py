@@ -72,7 +72,7 @@ class NativeDelayedWidget(OWWidget):
 
 
 @pytest.mark.parametrize("widget_class", [NativeOldStyleWidget, NativeNewStyleWidget])
-def test_execute_native_widget(ewoksorange_qtapp, widget_class):
+def test_execute_native_widget(qtbot, widget_class):
     if widget_class is NativeOldStyleWidget:
         inputs = {"A": 5, "B": 6}
         expected = {"A + B": 11}
@@ -83,7 +83,7 @@ def test_execute_native_widget(ewoksorange_qtapp, widget_class):
     assert result == expected, result
 
 
-def test_execute_python_script(ewoksorange_qtapp):
+def test_execute_python_script(qtbot):
     if ORANGE_VERSION == ORANGE_VERSION.latest_oasys:
         from oasys2.widgets.tools.ow_python_script import OWPythonScript
         from oasys2.widgets.tools.ow_python_script import Script
@@ -115,7 +115,7 @@ def test_execute_python_script(ewoksorange_qtapp):
     assert result == expected, result
 
 
-def test_execute_delayed_native_widget_twice(ewoksorange_qtapp):
+def test_execute_delayed_native_widget_twice(qtbot):
     for value in (1, 2):
         result = execute_task(NativeDelayedWidget, inputs={"a": value})
         assert result == {"result": value}
@@ -136,7 +136,7 @@ class NativeWidgetWithSetting(OWWidget):
         self.Outputs.result.send(value * self.factor)
 
 
-def test_native_widget_setting_as_task_input(ewoksorange_qtapp):
+def test_native_widget_setting_as_task_input(qtbot):
     task_cls = owwidget_task_wrapper(f"{__name__}.NativeWidgetWithSetting")
     with warnings.catch_warnings():
         warnings.simplefilter("error")
