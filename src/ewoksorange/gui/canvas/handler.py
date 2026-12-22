@@ -1,4 +1,5 @@
 import gc
+import importlib.metadata
 import logging
 import time
 from typing import Any
@@ -10,6 +11,7 @@ from AnyQt.QtCore import Qt
 from orangecanvas import config as canvasconfig
 from orangecanvas.registry import set_global_registry
 from orangecanvas.registry.qt import QtWidgetRegistry
+from packaging.version import Version
 
 from ...orange_version import ORANGE_VERSION
 
@@ -35,6 +37,10 @@ from ..workflows.representation import ows_file_context
 from .utils import get_orange_canvas
 
 _logger = logging.getLogger(__name__)
+
+_HAS_TRUSTED_WORKFLOWS = Version(
+    importlib.metadata.version("orange-canvas-core")
+) >= Version("0.2.11")
 
 
 class OrangeCanvasHandler:
@@ -108,7 +114,17 @@ class OrangeCanvasHandler:
             self.load_ows(filename)
 
     def load_ows(self, filename: str):
+        if _HAS_TRUSTED_WORKFLOWS:
+            self._trust_scheme(filename)
         self.canvas.load_scheme(filename)
+
+    def _trust_scheme(self, filename: str) -> None:
+        """Mark the scheme as trusted, so that loading it does not wait for the
+        security confirmation of orange-canvas-core>=0.2.11."""
+        manager = self.canvas._trusted_workflows
+        with open(filename, "rb") as fileobj:
+            file_hash = manager.workflow_file_hash(fileobj)
+        manager.add_trusted_hash(file_hash, path=filename)
 
     @property
     def scheme(self):
