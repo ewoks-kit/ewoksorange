@@ -7,16 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- Ewoks widgets show task errors in the widget status bar and on the canvas node.
-
-### Fixed
-
-- Saving a workflow as a Safe Copy now keeps the ewoks graph attributes (requirements and input_schema).
-- Headless execution no longer blocks on the Orange security dialog enabled by orange-canvas-core>=0.2.11.
-
-## [6.0.0rc10] - 2026-12-15
+## [6.0.0rc11] - 2026-12-22
 
 ### Added
 
@@ -38,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - OASYS2 support (`pip install ewoksorange[oasys2]`), next to the standard Orange packages.
 - `ewoksorange_pytest_plugin`: Qt/Orange related fixtures.
 - Saving a workflow in the canvas now stores requirements.
+- Ewoks widgets show task errors in the widget status bar and on the canvas node.
 
 ### Changed
 
@@ -82,6 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix missing outputs of native Orange widgets executed as Ewoks tasks: only the first executed widget waited for its outputs.
 - Fix the crash when an Ewoks workflow with native Orange widgets is converted to OWS format without a Qt application.
 - Fix the "Unexpected inputs" warning when settings of native Orange widgets are given as Ewoks task inputs.
+- Saving a workflow as a Safe Copy now keeps the ewoks graph attributes (requirements and input_schema).
+- Headless execution no longer blocks on the Orange security dialog enabled by orange-canvas-core>=0.2.11.
 
 ## [5.0.1] - 2026-04-17
 
@@ -420,8 +414,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On-the-fly Orange add-on registration.
 - Add-on setup tools.
 
-[unreleased]: https://github.com/ewoks-kit/ewoksorange/compare/v6.0.0rc10...HEAD
-[6.0.0rc10]: https://github.com/ewoks-kit/ewoksorange/compare/v5.0.1...v6.0.0rc10
+[unreleased]: https://github.com/ewoks-kit/ewoksorange/compare/v6.0.0rc11...HEAD
+[6.0.0rc11]: https://github.com/ewoks-kit/ewoksorange/compare/v5.0.1...v6.0.0rc11
 [5.0.1]: https://github.com/ewoks-kit/ewoksorange/compare/v5.0.0...v5.0.1
 [5.0.0]: https://github.com/ewoks-kit/ewoksorange/compare/v4.1.0...v5.0.0
 [4.1.0]: https://github.com/ewoks-kit/ewoksorange/compare/v4.0.0...v4.1.0
