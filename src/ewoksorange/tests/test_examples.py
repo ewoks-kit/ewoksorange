@@ -1,3 +1,4 @@
+import numpy
 import pytest
 from ewokscore import load_graph
 from ewokscore.tests.examples.graphs import get_graph
@@ -61,3 +62,25 @@ def test_convert_graph(graph_name, tmp_path):
             assert_convert_graph(
                 convert_graph, ewoksgraph, tmp_path, representations=representations
             )
+
+
+def test_execute_graph_with_pickled_inputs(tmp_path, ewoksorange_qtapp):
+    """Node settings that need pickle do not block headless execution"""
+    graph = {
+        "graph": {"id": "pickled_inputs"},
+        "nodes": [
+            {
+                "id": "sum",
+                "task_type": "class",
+                "task_identifier": "ewoksorange.tests.examples.tasks.SumTaskTest",
+                "default_inputs": [
+                    {"name": "a", "value": numpy.float64(1)},
+                    {"name": "b", "value": numpy.float64(2)},
+                ],
+            }
+        ],
+    }
+    result = execute_graph(
+        graph, tmpdir=tmp_path, no_gui=True, outputs=[{"all": True}], timeout=10
+    )
+    assert result == {"result": 3}

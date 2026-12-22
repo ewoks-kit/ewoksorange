@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Saving a workflow as a Safe Copy now keeps the ewoks graph attributes (requirements and input_schema).
+- Headless execution no longer blocks on the Orange security dialog enabled by orange-canvas-core>=0.2.11.
 
 ## [6.0.0rc10] - 2026-12-15
 
