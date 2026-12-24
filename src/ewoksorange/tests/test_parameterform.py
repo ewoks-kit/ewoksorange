@@ -194,3 +194,17 @@ def test_parameterform_readonly(ewoksorange_qtapp, value_for_type):
     form.set_parameter_readonly("parameter", False)
     assert not form.get_parameter_readonly("parameter")
     assert form.get_parameter_enabled("parameter")
+
+
+@pytest.mark.parametrize("value_for_type", [False, ["choice1", "choice2"]])
+def test_parameterform_readonly_focus(ewoksorange_qtapp, value_for_type):
+    """The keyboard cannot change a widget that becomes read-only while it has
+    the focus."""
+    form = ParameterForm()
+    form.addParameter("parameter", value_for_type=value_for_type, readonly=False)
+    form._get_value_widget("parameter").setFocus()
+    assert form.focusWidget() is not None
+
+    form.set_parameter_readonly("parameter", True)
+
+    assert form.focusWidget() is None

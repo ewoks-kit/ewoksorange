@@ -502,6 +502,7 @@ class ParameterForm(QtWidgets.QWidget):
                 w.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents, value)
                 if value:
                     w.setFocusPolicy(QtCore.Qt.NoFocus)
+                    w.clearFocus()
                 elif isinstance(w, QtWidgets.QComboBox):
                     w.setFocusPolicy(QtCore.Qt.WheelFocus)
                 else:
