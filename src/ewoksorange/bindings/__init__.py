@@ -1,5 +1,6 @@
 import contextlib
 import importlib
+import os
 import sys
 import warnings
 from pathlib import Path
@@ -54,8 +55,8 @@ def execute_graph(
                           `False`, the outputs are grouped per node id.
     :param error_on_duplicates: raise an error when more than one widget exists
                                 for a task. When `False`, use the first widget.
-    :param tmpdir: directory for the temporary `.ows` file. Default: the current
-                   working directory.
+    :param tmpdir: directory for the temporary `.ows` file. Default: a temporary
+                   directory with `no_gui`, else the current working directory.
     :param no_gui: execute the workflow without the Orange canvas. When `False`,
                    open the workflow in the Orange canvas.
     :param orange_canvas_handler: canvas handler that executes the workflow with
@@ -68,6 +69,9 @@ def execute_graph(
         raise ValueError(
             "The Orange3 binding cannot return any results unless `no_gui=True`"
         )
+    # The canvas proposes to save in the directory of the file it opens
+    if tmpdir is None and not no_gui:
+        tmpdir = os.getcwd()
     with ows_file_context(
         graph,
         inputs=inputs,

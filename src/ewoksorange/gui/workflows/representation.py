@@ -1,4 +1,5 @@
 import os
+import tempfile
 from contextlib import contextmanager
 from typing import Any
 from typing import Generator
@@ -50,13 +51,7 @@ def ows_file_context(
             # See `OwsNodeWrapper` on how this information gets passed.
             graph = ows_to_ewoks(ows_filename, **load_options)
             basename = os.path.splitext(os.path.basename(ows_filename))[0]
-            if tmpdir:
-                tmp_filename = os.path.abspath(
-                    os.path.join(str(tmpdir), f"{basename}_mod.ows")
-                )
-            else:
-                tmp_filename = os.path.abspath(f"{basename}_mod.ows")
-            try:
+            with _temporary_file(f"{basename}_mod.ows", tmpdir) as tmp_filename:
                 ewoks_to_ows(
                     graph,
                     tmp_filename,
@@ -67,21 +62,12 @@ def ows_file_context(
                     error_on_duplicates=error_on_duplicates,
                 )
                 yield tmp_filename
-            finally:
-                if os.path.exists(tmp_filename):
-                    os.remove(tmp_filename)
         else:
             # Already an .ows file
             yield ows_filename
     else:
         # Convert to an .ows file before launching the GUI
-        if tmpdir:
-            tmp_filename = os.path.abspath(
-                os.path.join(str(tmpdir), "ewoks_workflow_tmp.ows")
-            )
-        else:
-            tmp_filename = os.path.abspath("ewoks_workflow_tmp.ows")
-        try:
+        with _temporary_file("ewoks_workflow_tmp.ows", tmpdir) as tmp_filename:
             ewoks_to_ows(
                 graph,
                 tmp_filename,
@@ -93,6 +79,22 @@ def ows_file_context(
                 **load_options,
             )
             yield tmp_filename
+
+
+@contextmanager
+def _temporary_file(
+    basename: str, tmpdir: Optional[str] = None
+) -> Generator[str, None, None]:
+    """Yields the path of a file that is removed on exit.
+
+    :param tmpdir: directory of the file. Default: a new temporary directory.
+    """
+    with tempfile.TemporaryDirectory() as default_tmpdir:
+        filename = os.path.abspath(
+            os.path.join(str(tmpdir or default_tmpdir), basename)
+        )
+        try:
+            yield filename
         finally:
-            if os.path.exists(tmp_filename):
-                os.remove(tmp_filename)
+            if os.path.exists(filename):
+                os.remove(filename)
