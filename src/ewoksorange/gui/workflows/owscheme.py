@@ -398,7 +398,9 @@ class OwsNodeWrapper:
         node_id = node_attrs["id"]
         node_label = get_node_label(node_id, node_attrs)
         self.title = ows.get("title", node_label)
-        self.position = ows.get("position", (0.0, 0.0))
+        position = ows.get("position", (0.0, 0.0))
+        # Orange expects a tuple literal and JSON has no tuples
+        self.position = tuple(position) if isinstance(position, list) else position
         default_name = node_attrs["qualified_name"].split(".")[-1]
         self.description = self._node_desc(
             name=node_attrs.get("name", ows.get("name", default_name)),

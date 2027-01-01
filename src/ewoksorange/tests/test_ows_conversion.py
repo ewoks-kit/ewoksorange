@@ -1,3 +1,4 @@
+import json
 from collections import namedtuple
 
 try:
@@ -9,6 +10,7 @@ import pytest
 from ewokscore import load_graph
 from ewokscore.tests.examples.graphs import get_graph
 from ewokscore.tests.examples.graphs import graph_names
+from orangecanvas.scheme import readwrite
 
 from ..gui.owwidgets.base import OWWidget
 from ..gui.workflows import owscheme
@@ -181,6 +183,25 @@ _EXTRA_GRAPH_ATTRS = {
     "requirements": ["numpy"],
     "input_schema": {"a": {"type": "integer"}},
 }
+
+
+def test_ewoks_to_ows_layout_from_json(tmp_path):
+    """JSON has lists where Orange expects tuples."""
+    graph, _ = get_graph("acyclic1")
+    graph = load_graph(graph).dump()
+    for i, node in enumerate(graph["nodes"]):
+        node["ows"] = {"position": (100.0 * i, 250.0)}
+    arrow = {"geometry": ((0.0, 0.0), (10.0, 10.0)), "color": "#C1272D"}
+    graph["graph"]["ows"] = {"annotations": [{"type": "arrow", "params": arrow}]}
+
+    filename = str(tmp_path / "workflow.ows")
+    ewoks_to_ows(json.loads(json.dumps(graph)), filename, error_on_duplicates=False)
+    scheme = readwrite.parse_ows_stream(filename)
+
+    assert [node.position for node in scheme.nodes] == [
+        node["ows"]["position"] for node in graph["nodes"]
+    ]
+    assert scheme.annotations[0].params.geometry == arrow["geometry"]
 
 
 def _assert_extra_graph_attrs(graph_attrs: dict) -> None:

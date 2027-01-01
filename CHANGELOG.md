@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Converting a JSON or YAML workflow with node positions no longer creates an `.ows` file that Orange cannot open.
 - `ParameterForm`: a read-only check box or combo box cannot be edited and stays enabled.
 
 ## [6.0.0rc11] - 2026-12-22
