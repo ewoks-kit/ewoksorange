@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Headless execution no longer writes a temporary `.ows` file in the current directory.
 - `ParameterForm`: a read-only check box or combo box cannot be edited and stays enabled.
 
 ## [6.0.0rc11] - 2026-12-22
